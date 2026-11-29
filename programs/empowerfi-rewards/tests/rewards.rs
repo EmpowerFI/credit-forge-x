@@ -8,8 +8,8 @@ use {
     },
     empowerfi_rewards::{
         leaf_commitment, verify_inclusion, Campaign, CampaignStatus, HouseLedger, Payout, Receipt, RewardKind, RewardsError,
-        CAMPAIGN_SEED, HOUSE_LEDGER_SEED, HOUSE_SHARE_BPS, MIN_SEATS, PAYOUT_DELAY, PAYOUT_SEED, RECEIPT_SEED, RECIPIENT_SEED,
-        TOKEN_PROGRAM_ID, UNLOCK_DAYS,
+        SponsorRefund, CAMPAIGN_SEED, HOUSE_LEDGER_SEED, HOUSE_SHARE_BPS, MIN_SEATS, PAYOUT_DELAY, PAYOUT_SEED, RECEIPT_SEED,
+        RECIPIENT_SEED, REFUND_SEED, SETTLE_AFTER, TOKEN_PROGRAM_ID, UNLOCK_DAYS,
     },
     solana_sha256_hasher::hashv,
     litesvm::{types::TransactionResult, LiteSVM},
@@ -229,7 +229,9 @@ fn the_sponsor_pays_price_times_seats_into_the_campaigns_vault() {
     let c = campaign(&env.svm);
     assert_eq!((c.status, c.vault, c.funded), (CampaignStatus::Funded, vault, 1_000 * USDC));
     // Half for EmpowerFI, half for the entrepreneurs: 5 USDC each of the 100.
-    assert_eq!((c.house_share(), c.entrepreneurs_share(), c.reward_per_seat()), (500 * USDC, 500 * USDC, 5 * USDC));
+    assert_eq!((c.full_house_share(), c.entrepreneurs_share(), c.reward_per_seat()), (500 * USDC, 500 * USDC, 5 * USDC));
+    // Of the seats taken only: none yet.
+    assert_eq!((c.filled(), c.house_share(), c.unfilled_value()), (0, 0, 1_000 * USDC));
 }
 
 #[test]
@@ -664,13 +666,16 @@ fn her_own_wallet_is_not_a_destination() {
 }
 
 #[test]
-fn empowerfi_takes_its_half_once_to_its_house_and_the_women_are_still_paid() {
+fn empowerfi_takes_its_half_of_the_seats_taken_once_to_its_house_and_the_women_are_still_paid() {
     let mut env = setup();
     let (vault, c, tokens) = attested(&mut env);
     let k = campaign(&env.svm);
+    // Five seats taken at 10 USDC: EmpowerFI's half is 25 USDC, not 500.
+    assert_eq!(k.house_share(), 25 * USDC);
     let house_tokens = Pubkey::new_unique();
     put_token_account(&mut env.svm, house_tokens, env.mint, env.house, 0);
     let ix = house_ix(&env, &env.operator.pubkey(), vault, house_tokens);
+    set_time(&mut env.svm, k.settles_at());
     send(&mut env.svm, ix.clone(), &[&env.operator]).unwrap();
     assert_eq!(balance(&env.svm, &house_tokens), k.house_share());
     assert_eq!(balance(&env.svm, &vault), k.funded - k.house_share());
@@ -687,6 +692,8 @@ fn empowerfi_takes_its_half_once_to_its_house_and_the_women_are_still_paid() {
 fn the_house_half_goes_only_to_the_house() {
     let mut env = setup();
     let (vault, _, _) = attested(&mut env);
+    let settles = campaign(&env.svm).settles_at();
+    set_time(&mut env.svm, settles);
     let elsewhere = Pubkey::new_unique();
     put_token_account(&mut env.svm, elsewhere, env.mint, env.operator.pubkey(), 0);
     let ix = house_ix(&env, &env.operator.pubkey(), vault, elsewhere);
@@ -695,4 +702,139 @@ fn the_house_half_goes_only_to_the_house() {
     put_token_account(&mut env.svm, house_tokens, env.mint, env.house, 0);
     let ix = house_ix(&env, &env.sponsor.pubkey(), vault, house_tokens);
     assert_error(send(&mut env.svm, ix, &[&env.sponsor]), RewardsError::NotTheOperator);
+}
+
+// ------------------------------------------------------------------ unfilled seats
+
+fn refund_pda() -> Pubkey {
+    Pubkey::find_program_address(&[REFUND_SEED, campaign_pda(&REF).as_ref()], &empowerfi_rewards::ID).0
+}
+
+fn refund_ix(env: &Env, signer: &Pubkey, vault: Pubkey, sponsor_tokens: Pubkey) -> Instruction {
+    Instruction::new_with_bytes(
+        empowerfi_rewards::ID,
+        &empowerfi_rewards::instruction::RefundUnfilled {}.data(),
+        empowerfi_rewards::accounts::RefundUnfilled {
+            authority: *signer,
+            campaign: campaign_pda(&REF),
+            mint: env.mint,
+            vault,
+            sponsor_tokens,
+            refund: refund_pda(),
+            house_ledger: ledger_pda(),
+            token_program: TOKEN_PROGRAM_ID,
+            system_program: anchor_lang::system_program::ID,
+        }
+        .to_account_metas(None),
+    )
+}
+
+#[test]
+fn the_seats_nobody_took_go_back_to_the_sponsor_whole_and_once() {
+    let mut env = setup();
+    let (vault, c, tokens) = attested(&mut env);
+    let k = campaign(&env.svm);
+    let before = balance(&env.svm, &env.sponsor_tokens);
+    set_time(&mut env.svm, k.settles_at());
+    let ix = refund_ix(&env, &env.operator.pubkey(), vault, env.sponsor_tokens);
+    send(&mut env.svm, ix.clone(), &[&env.operator]).unwrap();
+    // 95 of the 100 seats were not taken: 950 USDC back, the whole seat.
+    assert_eq!(balance(&env.svm, &env.sponsor_tokens) - before, 950 * USDC);
+    let r = SponsorRefund::try_deserialize(&mut env.svm.get_account(&refund_pda()).unwrap().data.as_slice()).unwrap();
+    assert_eq!((r.unfilled_seats, r.amount, r.sponsor), (95, 950 * USDC, env.sponsor.pubkey()));
+    env.svm.expire_blockhash();
+    assert!(send(&mut env.svm, ix, &[&env.operator]).is_err());
+
+    // What is left is exactly the five taken seats: EmpowerFI's half, then every woman's reward.
+    let house_tokens = Pubkey::new_unique();
+    put_token_account(&mut env.svm, house_tokens, env.mint, env.house, 0);
+    let ix = house_ix(&env, &env.operator.pubkey(), vault, house_tokens);
+    send(&mut env.svm, ix, &[&env.operator]).unwrap();
+    for i in 0..3 {
+        let ix = pay_ix(&env, &env.operator.pubkey(), vault, c.refs[i], tokens[i], c.salts[i], i as u32, path(&c.hashed, i));
+        send(&mut env.svm, ix, &[&env.operator]).unwrap();
+    }
+    assert_eq!(balance(&env.svm, &house_tokens), 25 * USDC);
+    // Two women enrolled and did not keep the days: their seats stay, unspent, as the terms say.
+    assert_eq!(balance(&env.svm, &vault), 50 * USDC - 25 * USDC - 3 * k.reward_per_seat());
+}
+
+#[test]
+fn nothing_goes_back_or_to_the_house_before_the_seats_are_final() {
+    let mut env = setup();
+    let (vault, _, _) = attested(&mut env);
+    let k = campaign(&env.svm);
+    set_time(&mut env.svm, k.settles_at() - 1);
+    let ix = refund_ix(&env, &env.operator.pubkey(), vault, env.sponsor_tokens);
+    assert_error(send(&mut env.svm, ix, &[&env.operator]), RewardsError::NotSettledYet);
+    let house_tokens = Pubkey::new_unique();
+    put_token_account(&mut env.svm, house_tokens, env.mint, env.house, 0);
+    let ix = house_ix(&env, &env.operator.pubkey(), vault, house_tokens);
+    assert_error(send(&mut env.svm, ix, &[&env.operator]), RewardsError::NotSettledYet);
+}
+
+#[test]
+fn the_seats_taken_are_final_once_settled() {
+    let mut env = setup();
+    let (_, c, _) = attested(&mut env);
+    let k = campaign(&env.svm);
+    set_time(&mut env.svm, k.settles_at() - 1);
+    send(&mut env.svm, attest_ix(&env.operator.pubkey(), 6, 3, c.root), &[&env.operator]).unwrap();
+    set_time(&mut env.svm, k.settles_at());
+    let ix = attest_ix(&env.operator.pubkey(), 90, 3, c.root);
+    assert_error(send(&mut env.svm, ix, &[&env.operator]), RewardsError::AttestationsClosed);
+    assert_eq!(campaign(&env.svm).filled(), 6);
+}
+
+#[test]
+fn the_refund_goes_only_to_the_sponsor_and_is_asked_by_the_operator_or_the_sponsor() {
+    let mut env = setup();
+    let (vault, _, _) = attested(&mut env);
+    let settles = campaign(&env.svm).settles_at();
+    set_time(&mut env.svm, settles);
+    let elsewhere = Pubkey::new_unique();
+    put_token_account(&mut env.svm, elsewhere, env.mint, env.operator.pubkey(), 0);
+    let ix = refund_ix(&env, &env.operator.pubkey(), vault, elsewhere);
+    assert_error(send(&mut env.svm, ix, &[&env.operator]), RewardsError::NotTheDestination);
+    let stranger = Keypair::new();
+    env.svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    let ix = refund_ix(&env, &stranger.pubkey(), vault, env.sponsor_tokens);
+    assert_error(send(&mut env.svm, ix, &[&stranger]), RewardsError::NotTheOperator);
+    // The sponsor itself may ask.
+    let ix = refund_ix(&env, &env.sponsor.pubkey(), vault, env.sponsor_tokens);
+    send(&mut env.svm, ix, &[&env.sponsor]).unwrap();
+}
+
+#[test]
+fn a_campaign_nobody_was_attested_for_goes_back_whole() {
+    let mut env = setup();
+    let vault = funded(&mut env);
+    let k = campaign(&env.svm);
+    let before = balance(&env.svm, &env.sponsor_tokens);
+    set_time(&mut env.svm, k.settles_at());
+    let ix = refund_ix(&env, &env.sponsor.pubkey(), vault, env.sponsor_tokens);
+    send(&mut env.svm, ix, &[&env.sponsor]).unwrap();
+    assert_eq!(balance(&env.svm, &env.sponsor_tokens) - before, 1_000 * USDC);
+    assert_eq!(balance(&env.svm, &vault), 0);
+}
+
+#[test]
+fn a_full_campaign_sends_nothing_back() {
+    let mut env = setup();
+    let vault = funded(&mut env);
+    let c = cohort(3);
+    send(&mut env.svm, attest_ix(&env.operator.pubkey(), 120, 3, c.root), &[&env.operator]).unwrap();
+    let k = campaign(&env.svm);
+    assert_eq!((k.filled(), k.house_share(), k.unfilled_value()), (100, 500 * USDC, 0));
+    set_time(&mut env.svm, k.settles_at());
+    let ix = refund_ix(&env, &env.operator.pubkey(), vault, env.sponsor_tokens);
+    assert_error(send(&mut env.svm, ix, &[&env.operator]), RewardsError::NothingToRefund);
+}
+
+#[test]
+fn the_settlement_waits_for_the_last_attestation() {
+    let mut env = setup();
+    funded(&mut env);
+    assert_eq!(campaign(&env.svm).settles_at(), NOW + 30 * DAY + SETTLE_AFTER);
+    assert!(SETTLE_AFTER >= 2 * DAY, "the daily attestation still runs the day after the end");
 }

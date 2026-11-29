@@ -365,7 +365,11 @@ function Review({ form, lead, account, onBack, onNext }: { form: Form; lead: Lea
         </div>
         <div className="grid gap-1 p-4 sm:grid-cols-[12rem_1fr]">
           <dt className="font-medium">{tr({ en: "Unclaimed rewards", pt: "Recompensas não conquistadas" })}</dt>
-          <dd className="text-muted-foreground">{tr({ en: "Go to EmpowerFI. Nothing returns to the sponsor in Impact Marketing.", pt: "Vão para a EmpowerFI. No Marketing de Impacto, nada volta ao patrocinador." })}</dd>
+          <dd className="text-muted-foreground">{tr({ en: "A woman who took a seat and did not keep the days: her reward goes to EmpowerFI.", pt: "Se uma empreendedora ocupou a vaga e não cumpriu os dias, a recompensa dela vai para a EmpowerFI." })}</dd>
+        </div>
+        <div className="grid gap-1 p-4 sm:grid-cols-[12rem_1fr]">
+          <dt className="font-medium">{tr({ en: "Unfilled seats", pt: "Vagas não preenchidas" })}</dt>
+          <dd className="text-muted-foreground">{tr({ en: "Go back to you, whole (her reward and EmpowerFI's half), three days after the campaign ends, to the wallet that paid.", pt: "Voltam para você, inteiras (a recompensa e a metade da EmpowerFI), três dias depois do fim da campanha, para a carteira que pagou." })}</dd>
         </div>
         <div className="grid gap-1 p-4 sm:grid-cols-[12rem_1fr]">
           <dt className="font-medium">{tr({ en: "Before it is public", pt: "Antes de ficar pública" })}</dt>

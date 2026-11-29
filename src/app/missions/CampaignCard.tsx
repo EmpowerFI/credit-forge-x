@@ -213,12 +213,12 @@ function Allocation({ money, usd }: { money: CampaignMoney; usd: (n: bigint) => 
             {tr({ en: "Returned to the sponsor", pt: "Devolvido ao patrocinador" })}
             <InfoTip label={tr({ en: "Returned to the sponsor", pt: "Devolvido ao patrocinador" })}>
               {tr({
-                en: "Nothing returns to the sponsor: under the campaign terms, rewards that no one earns are allocated to EmpowerFI.",
-                pt: "Nada volta ao patrocinador: pelos termos da campanha, as recompensas que ninguém conquistar ficam com a EmpowerFI.",
+                en: "The seats nobody took go back to the sponsor, whole, three days after the campaign ends. A woman who took a seat and did not earn her reward: under the campaign terms, it is allocated to EmpowerFI.",
+                pt: "As vagas que ninguém ocupou voltam inteiras ao patrocinador, três dias depois do fim da campanha. Se uma empreendedora ocupou a vaga e não conquistou a recompensa, pelos termos da campanha ela fica com a EmpowerFI.",
               })}
             </InfoTip>
           </dt>
-          <dd className="whitespace-nowrap tabular-nums text-muted-foreground">{tr({ en: "Not in the terms", pt: "Não previsto" })}</dd>
+          <dd className="whitespace-nowrap tabular-nums text-muted-foreground">{tr({ en: "Unfilled seats, after the end", pt: "Vagas não preenchidas, após o fim" })}</dd>
         </div>
       </dl>
     </section>

@@ -81,10 +81,12 @@ export interface Terms {
  */
 export function termsJson(t: Terms): string {
   return JSON.stringify({
-    v: 1, campaign: t.campaign, program: REWARDS_PROGRAM_ID, kind: "impact", seats: t.seats,
+    v: 2, campaign: t.campaign, program: REWARDS_PROGRAM_ID, kind: "impact", seats: t.seats,
     price_per_seat_units: t.pricePerSeatUnits.toString(), mint: USDC_DEVNET_MINT, decimals: USDC_DECIMALS,
     house_share_bps: HOUSE_SHARE_BPS, unlock_days: UNLOCK_DAYS, starts_on: t.startsOn, ends_on: t.endsOn,
     house: HOUSE_WALLET, unclaimed_to: "house",
+    // v2 (29/11/2026): the seats nobody took go back to the sponsor, whole, once settled.
+    unfilled_to: "sponsor", settle_after_seconds: SETTLE_AFTER_SECONDS,
   });
 }
 
@@ -248,6 +250,18 @@ export async function withdrawRewardData(walletRef: string): Promise<Uint8Array>
  * vault (writable), the house's token account (writable), ledger (writable), token program, system program.
  */
 export const withdrawHouseData = () => discriminator("withdraw_house");
+
+/** The unfilled seats' refund, once per campaign: [REFUND_SEED, campaign]. */
+export const REFUND_SEED = "refund";
+/** How long after a campaign's end its seats taken are final (the program's SETTLE_AFTER). */
+export const SETTLE_AFTER_SECONDS = 3 * 86_400;
+
+/**
+ * refund_unfilled(). Accounts: authority (operator or sponsor; signer, writable), campaign, mint,
+ * vault (writable), the sponsor's token account (writable), refund record (writable), house ledger,
+ * token program, system program.
+ */
+export const refundUnfilledData = () => discriminator("refund_unfilled");
 
 /** The Campaign account, as the program writes it: an 8-byte discriminator, then Borsh. */
 export function decodeCampaign(data: Uint8Array): CampaignAccount {

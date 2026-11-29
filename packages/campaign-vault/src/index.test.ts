@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   base58, campaignWindow, checkCampaign, createCampaignData, decodeCampaign, discriminator, HOUSE_WALLET, OPERATOR_WALLET,
-  leafCommitment, payRewardData, rewardPerSeat, setPayoutData, withdrawHouseData, withdrawRewardData, spDay, termsJson, USDC_DEVNET_MINT, uuidBytes,
+  leafCommitment, payRewardData, rewardPerSeat, setPayoutData, refundUnfilledData, withdrawHouseData, withdrawRewardData, spDay, termsJson, USDC_DEVNET_MINT, uuidBytes,
 } from "./index";
 
 const ID = "0f0e0d0c-0b0a-4908-8706-050403020100";
@@ -53,7 +53,7 @@ describe("create_campaign", () => {
   });
 
   it("commits to terms anyone can rebuild", () => {
-    expect(JSON.parse(termsJson(terms))).toMatchObject({ campaign: ID, seats: 100, price_per_seat_units: "100000", house: HOUSE_WALLET, unclaimed_to: "house" });
+    expect(JSON.parse(termsJson(terms))).toMatchObject({ campaign: ID, seats: 100, price_per_seat_units: "100000", house: HOUSE_WALLET, unclaimed_to: "house", unfilled_to: "sponsor", v: 2 });
   });
 });
 
@@ -113,7 +113,7 @@ describe("rewards", () => {
 
 describe("paying out", () => {
   // The discriminators the program's IDL gives (anchor build).
-  const IDL = { set_payout: [55, 43, 132, 51, 227, 169, 242, 195], withdraw_reward: [191, 187, 176, 137, 9, 25, 187, 244], withdraw_house: [226, 236, 222, 156, 198, 230, 70, 147] };
+  const IDL = { set_payout: [55, 43, 132, 51, 227, 169, 242, 195], withdraw_reward: [191, 187, 176, 137, 9, 25, 187, 244], withdraw_house: [226, 236, 222, 156, 198, 230, 70, 147], refund_unfilled: [87, 167, 155, 124, 7, 30, 152, 201] };
   const ref = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
   it("lays set_payout out as the program reads it", async () => {
@@ -130,5 +130,9 @@ describe("paying out", () => {
     expect([...w.slice(0, 8)]).toEqual(IDL.withdraw_reward);
     expect([...w.slice(8)]).toEqual([...uuidBytes(ref)]);
     expect([...(await withdrawHouseData())]).toEqual(IDL.withdraw_house);
+  });
+
+  it("lays refund_unfilled out as the program reads it", async () => {
+    expect([...(await refundUnfilledData())]).toEqual(IDL.refund_unfilled);
   });
 });

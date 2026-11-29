@@ -3,7 +3,10 @@
 //
 //   set_payout       where her reward wallet pays out (a new destination waits a day);
 //   withdraw_reward  everything her wallet holds, to that destination;
-//   withdraw_house   what is left of EmpowerFI's half of a campaign, to its house wallet.
+//   withdraw_house   what is left of EmpowerFI's half of a campaign, to its house wallet,
+//                    once the campaign's seats taken are final (20270119);
+//   refund_unfilled  the seats nobody took, whole, back to the campaign's sponsor
+//                    (20270119), queued by vault_refunds_due at the start of each run.
 //
 // One transaction at a time, the one in flight first. As in campaign-attest,
 // the signature is written before the transaction is sent, so a run that dies
@@ -38,6 +41,7 @@ import {
   setPayoutInstructions,
   tokensOf,
   walletOf,
+  refundUnfilledInstructions,
   withdrawHouseInstructions,
   withdrawRewardInstructions,
 } from "../_shared/campaign-pay.ts";
@@ -88,6 +92,7 @@ interface Op extends PayoutPlan {
   wallet_address: string | null;
   operator_wallet: string;
   house_left_units: number | null;
+  refund_units: number | null;
 }
 
 /** A token account's balance, or 0 when it does not exist yet. */
@@ -101,6 +106,7 @@ async function tokenBalance(owner: string, mint: string): Promise<bigint> {
 async function amountOf(op: Op): Promise<bigint | null> {
   if (op.kind === "withdraw_reward") return await tokenBalance(await walletOf(op.wallet_ref!, op.program_address), op.mint);
   if (op.kind === "withdraw_house") return BigInt(op.house_left_units ?? 0);
+  if (op.kind === "refund_unfilled") return BigInt(op.refund_units ?? 0);
   return null;
 }
 
@@ -120,6 +126,8 @@ async function send(op: Op): Promise<void> {
     ? await setPayoutInstructions(key, op)
     : op.kind === "withdraw_reward"
     ? await withdrawRewardInstructions(key, op)
+    : op.kind === "refund_unfilled"
+    ? await refundUnfilledInstructions(key, op)
     : await withdrawHouseInstructions(key, op);
   const { value: blockhash } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   const transaction = await signTransactionMessageWithSigners(
@@ -209,6 +217,10 @@ Deno.serve(async (req) => {
     // the run goes on as before.
     const { error: seekerError } = await db.rpc("seeker_send_due");
     if (seekerError && !/seeker_send_due/.test(seekerError.message)) console.error("seeker_send_due", seekerError.message);
+    // A vault campaign whose seats are final sends its unfilled seats back to
+    // its sponsor (20270119000000), queued here; tolerated where not applied yet.
+    const { error: refundError } = await db.rpc("vault_refunds_due");
+    if (refundError && !/vault_refunds_due/.test(refundError.message)) console.error("vault_refunds_due", refundError.message);
 
     const done: { kind: string; outcome: string }[] = [];
     for (let n = 0; n < 10; n++) {
