@@ -19,6 +19,8 @@ import {
   payRewardData,
   RECEIPT_SEED,
   RECIPIENT_SEED,
+  REFUND_SEED,
+  refundUnfilledData,
   REWARDS_PROGRAM_ID,
   setPayoutData,
   uuidBytes,
@@ -99,7 +101,7 @@ export const houseLedgerOf = (campaign: string, program: string = REWARDS_PROGRA
 
 /** What payout_op_next gives: the operation and the campaign its transaction goes through. */
 export interface PayoutPlan {
-  kind: "set_payout" | "withdraw_reward" | "withdraw_house";
+  kind: "set_payout" | "withdraw_reward" | "withdraw_house" | "refund_unfilled";
   destination: string;
   wallet_ref: string | null;
   program_address: string;
@@ -107,6 +109,7 @@ export interface PayoutPlan {
   vault_address: string;
   mint: string;
   house_wallet: string;
+  sponsor_wallet: string;
 }
 
 /** The token account a wallet holds the mint in. */
@@ -172,5 +175,30 @@ export async function withdrawHouseInstructions(operator: TransactionSigner, p: 
       { address: SYSTEM_PROGRAM, role: AccountRole.READONLY },
     ],
     data: await withdrawHouseData(),
+  }];
+}
+
+/** The record of a campaign's unfilled seats going back to its sponsor (written once). */
+export const refundOf = (campaign: string, program: string = REWARDS_PROGRAM_ID) =>
+  pda(program, [utf8(REFUND_SEED), getAddressEncoder().encode(address(campaign))]);
+
+/** refund_unfilled: the sponsor's token account, created if missing, then the seats nobody took, whole. */
+export async function refundUnfilledInstructions(operator: TransactionSigner, p: PayoutPlan): Promise<Instruction[]> {
+  const mint = address(p.mint);
+  const createTokens = await getCreateAssociatedTokenIdempotentInstructionAsync({ payer: operator, owner: address(p.sponsor_wallet), mint });
+  return [createTokens, {
+    programAddress: address(p.program_address),
+    accounts: [
+      { address: operator.address, role: AccountRole.WRITABLE_SIGNER, signer: operator } as never,
+      { address: address(p.campaign_address), role: AccountRole.READONLY },
+      { address: mint, role: AccountRole.READONLY },
+      { address: address(p.vault_address), role: AccountRole.WRITABLE },
+      { address: await tokensOf(p.sponsor_wallet, p.mint), role: AccountRole.WRITABLE },
+      { address: await refundOf(p.campaign_address, p.program_address), role: AccountRole.WRITABLE },
+      { address: await houseLedgerOf(p.campaign_address, p.program_address), role: AccountRole.READONLY },
+      { address: TOKEN_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+      { address: SYSTEM_PROGRAM, role: AccountRole.READONLY },
+    ],
+    data: await refundUnfilledData(),
   }];
 }

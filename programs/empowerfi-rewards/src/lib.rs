@@ -20,6 +20,12 @@
 //! PAYOUT_DELAY before anything can be sent there, so a key that leaked could
 //! not empty her wallet unseen. EmpowerFI's half leaves the vault only for the
 //! campaign's own house account, and never more than half of what was funded.
+//!
+//! The sponsor pays for its seats, but only the seats taken are spent: once
+//! the campaign is over and its attestations closed (SETTLE_AFTER past its
+//! end), the seats nobody took go back to the sponsor, whole, and EmpowerFI's
+//! half is half of the seats taken. A seat is taken by every woman the last
+//! attestation counted as enrolled, whether or not she kept the days.
 
 use anchor_lang::{
     prelude::*,
@@ -73,6 +79,14 @@ pub const PAYOUT_DELAY: i64 = 86_400;
 /// What EmpowerFI has taken of a campaign's half: [HOUSE_LEDGER_SEED, campaign].
 #[constant]
 pub const HOUSE_LEDGER_SEED: &[u8] = b"house";
+/// How long after a campaign's end its attestations stay open; from then on the
+/// seats taken are final, the unfilled ones go back to the sponsor and
+/// EmpowerFI's half of the taken ones can leave.
+#[constant]
+pub const SETTLE_AFTER: i64 = 3 * 86_400;
+/// The unfilled seats' refund, once per campaign: [REFUND_SEED, campaign].
+#[constant]
+pub const REFUND_SEED: &[u8] = b"refund";
 
 #[program]
 pub mod empowerfi_rewards {
@@ -173,7 +187,7 @@ pub mod empowerfi_rewards {
             campaign: c.key(),
             vault: c.vault,
             amount,
-            house_share: c.house_share(),
+            house_share: c.full_house_share(),
             entrepreneurs_share: c.entrepreneurs_share(),
         });
         Ok(())
@@ -196,6 +210,8 @@ pub mod empowerfi_rewards {
         require!((engaged == 0) == (engagement_root == [0u8; 32]), RewardsError::RootDoesNotFit);
         let now = Clock::get()?.unix_timestamp;
         require!(now >= c.starts_at, RewardsError::NotStarted);
+        // The seats taken become final, and settle the refund and EmpowerFI's half.
+        require!(now < c.settles_at(), RewardsError::AttestationsClosed);
         c.enrolled = enrolled;
         c.engaged = engaged;
         c.engagement_root = engagement_root;
@@ -364,7 +380,9 @@ pub mod empowerfi_rewards {
         require!(c.status == CampaignStatus::Funded, RewardsError::NotFunded);
         let signer = a.authority.key();
         require!(signer == c.operator || signer == c.house, RewardsError::NotTheOperator);
-        let owed = c.house_share().checked_sub(a.ledger.withdrawn).ok_or(RewardsError::Overflow)?;
+        // Only once the seats taken are final: until then EmpowerFI's half is not known.
+        require!(Clock::get()?.unix_timestamp >= c.settles_at(), RewardsError::NotSettledYet);
+        let owed = c.house_share().saturating_sub(a.ledger.withdrawn);
         require!(owed > 0, RewardsError::NothingToWithdraw);
         {
             let t = a.house_tokens.try_borrow_data()?;
@@ -413,6 +431,115 @@ pub mod empowerfi_rewards {
         emit!(HouseWithdrawn { campaign, house, amount: owed });
         Ok(())
     }
+
+    /// Sends the seats nobody took back to the sponsor, whole, once the seats
+    /// taken are final. Once. The operator or the sponsor asks; it goes only
+    /// to a token account of the campaign's mint the sponsor owns. If
+    /// EmpowerFI took more than its half of the seats taken (a campaign whose
+    /// half left before this rule), the excess is kept from the refund, so the
+    /// women's rewards are never touched.
+    pub fn refund_unfilled(ctx: Context<RefundUnfilled>) -> Result<()> {
+        let a = &ctx.accounts;
+        let c = &a.campaign;
+        require!(c.status == CampaignStatus::Funded, RewardsError::NotFunded);
+        let signer = a.authority.key();
+        require!(signer == c.operator || signer == c.sponsor, RewardsError::NotTheOperator);
+        let now = Clock::get()?.unix_timestamp;
+        require!(now >= c.settles_at(), RewardsError::NotSettledYet);
+        {
+            let t = a.sponsor_tokens.try_borrow_data()?;
+            require!(t.len() == TOKEN_ACCOUNT_LEN, RewardsError::NotTheDestination);
+            require!(t[0..32] == c.mint.to_bytes(), RewardsError::NotTheDestination);
+            require!(t[32..64] == c.sponsor.to_bytes(), RewardsError::NotTheDestination);
+        }
+        let excess = house_withdrawn(&a.house_ledger)?.saturating_sub(c.house_share());
+        let amount = c.unfilled_value().saturating_sub(excess);
+        require!(amount > 0, RewardsError::NothingToRefund);
+        let in_vault = {
+            let v = a.vault.try_borrow_data()?;
+            require!(v.len() == TOKEN_ACCOUNT_LEN, RewardsError::NotTheVault);
+            u64::from_le_bytes(v[64..72].try_into().unwrap())
+        };
+        require!(in_vault >= amount, RewardsError::NothingToRefund);
+
+        let decimals = *a.mint.try_borrow_data()?.get(MINT_DECIMALS_OFFSET).ok_or(RewardsError::NotAMint)?;
+        let mut data = Vec::with_capacity(10);
+        data.push(TRANSFER_CHECKED);
+        data.extend_from_slice(&amount.to_le_bytes());
+        data.push(decimals);
+        let bump = [c.bump];
+        let seeds: &[&[u8]] = &[CAMPAIGN_SEED, c.campaign_ref.as_ref(), &bump];
+        invoke_signed(
+            &Instruction {
+                program_id: TOKEN_PROGRAM_ID,
+                accounts: vec![
+                    AccountMeta::new(a.vault.key(), false),
+                    AccountMeta::new_readonly(a.mint.key(), false),
+                    AccountMeta::new(a.sponsor_tokens.key(), false),
+                    AccountMeta::new_readonly(c.key(), true),
+                ],
+                data,
+            },
+            &[
+                a.vault.to_account_info(),
+                a.mint.to_account_info(),
+                a.sponsor_tokens.to_account_info(),
+                c.to_account_info(),
+            ],
+            &[seeds],
+        )?;
+
+        let campaign = c.key();
+        let sponsor = c.sponsor;
+        let unfilled_seats = c.seats - c.filled();
+        let r = &mut ctx.accounts.refund;
+        r.campaign = campaign;
+        r.sponsor = sponsor;
+        r.unfilled_seats = unfilled_seats;
+        r.amount = amount;
+        r.refunded_at = now;
+        r.bump = ctx.bumps.refund;
+        emit!(UnfilledRefunded { campaign, sponsor, unfilled_seats, amount });
+        Ok(())
+    }
+}
+
+#[derive(Accounts)]
+pub struct RefundUnfilled<'info> {
+    /// The operator or the sponsor (checked in the handler); pays the refund's record.
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(
+        seeds = [CAMPAIGN_SEED, campaign.campaign_ref.as_ref()],
+        bump = campaign.bump,
+        has_one = mint @ RewardsError::NotAMint,
+        has_one = vault @ RewardsError::NotTheVault,
+    )]
+    pub campaign: Account<'info, Campaign>,
+    /// CHECK: the campaign's mint (has_one above).
+    #[account(owner = TOKEN_PROGRAM_ID)]
+    pub mint: UncheckedAccount<'info>,
+    /// CHECK: the campaign's vault (has_one above).
+    #[account(mut, owner = TOKEN_PROGRAM_ID)]
+    pub vault: UncheckedAccount<'info>,
+    /// CHECK: a token account of the mint the sponsor owns, checked in the handler.
+    #[account(mut, owner = TOKEN_PROGRAM_ID)]
+    pub sponsor_tokens: UncheckedAccount<'info>,
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + SponsorRefund::INIT_SPACE,
+        seeds = [REFUND_SEED, campaign.key().as_ref()],
+        bump,
+    )]
+    pub refund: Account<'info, SponsorRefund>,
+    /// CHECK: EmpowerFI's ledger of this campaign, read if it was written.
+    #[account(seeds = [HOUSE_LEDGER_SEED, campaign.key().as_ref()], bump)]
+    pub house_ledger: UncheckedAccount<'info>,
+    /// CHECK: SPL Token, checked by address.
+    #[account(address = TOKEN_PROGRAM_ID)]
+    pub token_program: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
 }
 
 /// What EmpowerFI has taken of a campaign's half: the ledger's figure, or
@@ -748,18 +875,47 @@ pub struct HouseLedger {
     pub bump: u8,
 }
 
+/// The refund of a campaign's unfilled seats to its sponsor: written once.
+#[account]
+#[derive(InitSpace)]
+pub struct SponsorRefund {
+    pub campaign: Pubkey,
+    pub sponsor: Pubkey,
+    pub unfilled_seats: u32,
+    pub amount: u64,
+    pub refunded_at: i64,
+    pub bump: u8,
+}
+
 impl Campaign {
     /// What the sponsor pays: price times seats (checked at creation).
     pub fn total(&self) -> u64 {
         self.price_per_seat * self.seats as u64
     }
-    /// EmpowerFI's half of what was funded.
-    pub fn house_share(&self) -> u64 {
+    /// EmpowerFI's half of everything funded, every seat taken.
+    pub fn full_house_share(&self) -> u64 {
         (self.funded as u128 * self.house_share_bps as u128 / 10_000) as u64
     }
-    /// The entrepreneurs' half: the rest, so no unit is lost to rounding.
+    /// The entrepreneurs' half of everything funded: the rest, so no unit is lost to rounding.
     pub fn entrepreneurs_share(&self) -> u64 {
-        self.funded - self.house_share()
+        self.funded - self.full_house_share()
+    }
+    /// When the attestations close and the seats taken are final.
+    pub fn settles_at(&self) -> i64 {
+        self.ends_at.saturating_add(SETTLE_AFTER)
+    }
+    /// The seats taken: the women enrolled at the last attestation, never more than the seats.
+    pub fn filled(&self) -> u32 {
+        self.enrolled.min(self.seats)
+    }
+    /// EmpowerFI's half of the seats taken.
+    pub fn house_share(&self) -> u64 {
+        let taken = self.price_per_seat as u128 * self.filled() as u128;
+        (taken * self.house_share_bps as u128 / 10_000).min(self.full_house_share() as u128) as u64
+    }
+    /// What the seats nobody took cost the sponsor, the whole seat.
+    pub fn unfilled_value(&self) -> u64 {
+        self.price_per_seat.saturating_mul((self.seats - self.filled()) as u64)
     }
     /// One entrepreneur's reward, once she has kept the days.
     pub fn reward_per_seat(&self) -> u64 {
@@ -824,6 +980,14 @@ pub struct HouseWithdrawn {
     pub amount: u64,
 }
 
+#[event]
+pub struct UnfilledRefunded {
+    pub campaign: Pubkey,
+    pub sponsor: Pubkey,
+    pub unfilled_seats: u32,
+    pub amount: u64,
+}
+
 // ------------------------------------------------------------------ errors
 
 #[error_code]
@@ -880,4 +1044,10 @@ pub enum RewardsError {
     NothingToWithdraw,
     #[msg("Not a token account of the mint owned by the destination")]
     NotTheDestination,
+    #[msg("The campaign's attestations are closed")]
+    AttestationsClosed,
+    #[msg("The campaign's seats are not final yet")]
+    NotSettledYet,
+    #[msg("No seat is unfilled, or nothing of it is left")]
+    NothingToRefund,
 }
