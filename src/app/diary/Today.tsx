@@ -259,8 +259,6 @@ export default function Today() {
         </div>
       )}
       {mode === "ask" && <MonthCard openDays={openDays} todayKept={Boolean(todayKept)} />}
-      {mode === "ask" && me.data && <CampaignRewardCard profile={me.data} />}
-      {mode === "ask" && <RewardsWallet />}
       {mode === "ask" && !recorded && !restDay && (
         <div data-tour="quiet" className="space-y-2">
           <p className="text-sm text-muted-foreground">{tr({ en: "No activity?", pt: "Não teve movimento?" })}</p>
@@ -321,6 +319,9 @@ export default function Today() {
       {mode === "ask" && me.data && <WeekProgress icon={progressIcon(me.data.progress_emoji)} openDays={openDaysOf(me.data)} today={today} days={week.data ?? []} />}
       {mode === "ask" && <LatestReading today={today} />}
       {mode === "ask" && me.data && <OpenCampaigns profile={me.data} />}
+      {/* The campaign reward and the wallet sit last, below the day's summary they used to push down. */}
+      {mode === "ask" && me.data && <CampaignRewardCard profile={me.data} />}
+      {mode === "ask" && <RewardsWallet />}
 
       {mode === "entry" && (
         <Entry day={day} count={noted.length}
