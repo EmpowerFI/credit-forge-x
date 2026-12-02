@@ -8,6 +8,9 @@ import { tr } from "../i18n";
 import { diary, diaryErrorText, type DiaryProfile, type OpenCampaign, PROFILE_KEY, type Reward, rewardMoney } from "./diary";
 import SponsorLogo from "./SponsorLogo";
 
+// Conta.vc pays the campaign rewards; new accounts open through EmpowerFI's referral link.
+const CONTAVC_SIGNUP = "https://app.conta.vc/ref/danbr";
+
 const ddmm = (day: string) => day.slice(0, 10).split("-").reverse().join("/");
 
 /**
@@ -321,7 +324,12 @@ function ContaVc() {
         </form>
       )}
       <ol id="contavc-steps" className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        <li>{tr({ en: "Open your personal account at app.conta.vc. Opening the account is subject to approval.", pt: "Crie sua conta pessoal no Conta.vc em app.conta.vc. A abertura da conta está sujeita a aprovação." })}</li>
+        <li>
+          <a href={CONTAVC_SIGNUP} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
+            {tr({ en: "Open your personal account at Conta.vc", pt: "Crie sua conta pessoal no Conta.vc" })}
+          </a>
+          {tr({ en: ". Opening the account is subject to approval.", pt: ". A abertura da conta está sujeita a aprovação." })}
+        </li>
         <li>{tr({ en: "In the app, tap your round icon in the top right corner.", pt: "No app, toque no seu ícone redondo no canto superior direito." })}</li>
         <li>{tr({ en: "Under your name is your user, starting with @ (for example: @danbr).", pt: "Abaixo do seu nome aparece o seu usuário, começando com @ (por exemplo: @danbr)." })}</li>
         <li>{tr({ en: "Type that user here.", pt: "Digite esse usuário aqui." })}</li>
