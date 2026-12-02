@@ -55,6 +55,7 @@ export const PAYMENT_METHODS = [
   { id: "cash", title: "Dinheiro" },
   { id: "debit_card", title: "Cartão de débito" },
   { id: "credit_card", title: "Cartão de crédito" },
+  { id: "voucher", title: "Voucher (VR/VA)" },
   { id: "fiado", title: "Fiado" },
 ] as const;
 
@@ -946,7 +947,9 @@ export function journalFlow(): unknown {
           { type: "TextInput", name: `exp${n}_amount`, label: "Valor", "input-type": "number", required: false },
           {
             type: "Dropdown", name: `exp${n}_method`, label: "Como pagou", required: false,
-            "data-source": PAYMENT_METHODS.map(({ id, title }) => ({ id, title })),
+            // The WhatsApp form is frozen as published (WhatsApp is discontinued):
+            // the voucher, added later for the web diary, is not in it.
+            "data-source": PAYMENT_METHODS.filter(({ id }) => id !== "voucher").map(({ id, title }) => ({ id, title })),
           },
           {
             type: "RadioButtonsGroup", name: `exp${n}_paid_now`, label: "Pagou à vista?", required: false,

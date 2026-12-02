@@ -432,7 +432,7 @@ export function transcribeRequest(
   form.append("model", model);
   form.append("language", "pt");
   form.append("response_format", "json");
-  form.append("prompt", "Vendas e gastos do dia de um pequeno negócio no Brasil, com valores em reais: Pix, dinheiro, cartão, fiado.");
+  form.append("prompt", "Vendas e gastos do dia de um pequeno negócio no Brasil, com valores em reais: Pix, dinheiro, cartão, voucher, vale-refeição, fiado.");
   return {
     url: "https://api.openai.com/v1/audio/transcriptions",
     init: { method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form },
@@ -532,8 +532,8 @@ export function readInterpretation(
     const method = METHOD_IDS.includes(l.payment_method as PaymentMethod) ? l.payment_method as PaymentMethod : null;
     if (method === null) {
       notes.push(english
-        ? `${kind === "sale" ? "Sale" : "Expense"} of ${brl(cents)}: say how it was ${kind === "sale" ? "received" : "paid"} (Pix, cash, debit, credit or on tab).`
-        : `${what}: faltou dizer como ${kind === "sale" ? "recebeu" : "pagou"} (Pix, dinheiro, débito, crédito ou fiado).`);
+        ? `${kind === "sale" ? "Sale" : "Expense"} of ${brl(cents)}: say how it was ${kind === "sale" ? "received" : "paid"} (Pix, cash, debit, credit, voucher or on tab).`
+        : `${what}: faltou dizer como ${kind === "sale" ? "recebeu" : "pagou"} (Pix, dinheiro, débito, crédito, voucher ou fiado).`);
       continue;
     }
 
