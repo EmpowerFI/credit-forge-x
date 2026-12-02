@@ -154,7 +154,7 @@ Deno.test("what is missing is left out and she is told, never filled in", () => 
   assertEquals(r.lines, []);
   assertEquals(r.day, "2026-10-20"); // before noon, with no day said: yesterday
   assertEquals(r.notes, [
-    "Venda de R$ 300,00: faltou dizer como recebeu (Pix, dinheiro, débito, crédito ou fiado).",
+    "Venda de R$ 300,00: faltou dizer como recebeu (Pix, dinheiro, débito, crédito, voucher ou fiado).",
     "Venda de R$ 80,00: faltou dizer quando vai receber (fiado).",
     "Gasto de R$ 50,00: faltou dizer com o quê.",
     "Gasto de R$ 200,00: faltou dizer quando vai pagar.",

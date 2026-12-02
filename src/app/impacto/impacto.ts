@@ -190,6 +190,7 @@ const KEY_LABEL: Record<string, { en: string; pt: string }> = {
   cash: { en: "Cash", pt: "Dinheiro" },
   debit_card: { en: "Debit card", pt: "Cartão de débito" },
   credit_card: { en: "Credit card", pt: "Cartão de crédito" },
+  voucher: { en: "Meal voucher", pt: "Voucher (VR/VA)" },
   fiado: { en: "On credit (fiado)", pt: "Fiado" },
 };
 

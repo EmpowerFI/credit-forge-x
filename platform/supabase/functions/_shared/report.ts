@@ -498,7 +498,7 @@ export interface WeekDetail {
 }
 
 const METHOD_PT: Record<string, string> = {
-  pix: "Pix", cash: "dinheiro", debit_card: "cartão de débito", credit_card: "cartão de crédito", fiado: "fiado",
+  pix: "Pix", cash: "dinheiro", debit_card: "cartão de débito", credit_card: "cartão de crédito", voucher: "voucher (vale-refeição ou alimentação)", fiado: "fiado",
 };
 // Plain names for her categories. "parcela de dívida", not "de empréstimo": the
 // reading may not say empréstimo, and a fact the model repeats must pass.

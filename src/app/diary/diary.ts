@@ -93,7 +93,7 @@ export interface FromApp {
   declared: boolean;
 }
 
-export type PaymentMethod = "pix" | "cash" | "debit_card" | "credit_card" | "fiado";
+export type PaymentMethod = "pix" | "cash" | "debit_card" | "credit_card" | "voucher" | "fiado";
 export type Category =
   | "stock" | "packaging" | "fees" | "app_fees" | "transport" | "rent_utilities"
   | "marketing" | "staff" | "withdrawal" | "equipment" | "debt" | "other";
@@ -441,6 +441,7 @@ export const PAYMENT_METHODS: { id: PaymentMethod; label: string }[] = localized
   { id: "cash", label: { en: "Cash", pt: "Dinheiro" } },
   { id: "debit_card", label: { en: "Debit card", pt: "Cartão de débito" } },
   { id: "credit_card", label: { en: "Credit card", pt: "Cartão de crédito" } },
+  { id: "voucher", label: { en: "Meal voucher", pt: "Voucher (VR/VA)" } },
   { id: "fiado", label: { en: "On credit (fiado)", pt: "Fiado" } },
 ]);
 
