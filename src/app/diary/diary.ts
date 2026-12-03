@@ -113,6 +113,8 @@ export interface Line {
   category?: Category;
   due_on?: string;
   installments?: number;
+  /** A sale of a package: how many sessions it pays for (20270122). */
+  sessions?: number;
 }
 
 export interface DaySummary {
@@ -234,6 +236,21 @@ export interface AfterRecord {
   goal?: GoalAfter;
 }
 
+/** Sessions of packages paid in advance (20270122): on one day, and in all. */
+export interface SessionCounts {
+  day: string;
+  on_day: number;
+  sold: number;
+  delivered: number;
+}
+
+/** "1 sessão", "5 sessões". */
+export const sessionsLabel = (n: number) =>
+  n === 1 ? tr({ en: "1 session", pt: "1 sessão" }) : tr({ en: `${n} sessions`, pt: `${n} sessões` });
+
+/** Paid and still to deliver; never below zero (sessions of packages sold before the count began). */
+export const sessionsToDeliver = (c: SessionCounts | null | undefined) => (c ? Math.max(0, c.sold - c.delivered) : 0);
+
 export interface HistoryEntry {
   id: string;
   kind: "sale" | "expense";
@@ -242,6 +259,8 @@ export interface HistoryEntry {
   due_on: string | null;
   installments: number;
   category: Category | null;
+  /** A sale of a package: how many sessions it paid for (20270122). */
+  sessions?: number | null;
   voided: boolean;
 }
 
@@ -256,6 +275,8 @@ export interface HistoryDay {
   day: string;
   no_activity: boolean;
   quiet_reason: QuietReason | null;
+  /** Sessions paid in advance delivered that day (20270122). */
+  sessions?: number;
   /** What moved that day; absent from a database older than 20261221. */
   money?: DayCash;
   /** Instalments of lines from other days that fell due that day (20270113). */
@@ -327,6 +348,11 @@ export const diary = {
   partners: () => call<DiaryPartner[]>("diary_partners"),
   joinCampaign: (id: string) => call<{ starts_on: string; until: string }>("diary_campaign_join", { p_program_id: id }),
   leaveCampaign: () => call<{ ends_on: string }>("diary_campaign_leave"),
+  sessions: (day: string) => call<SessionCounts>("diary_sessions", { p_day: day }),
+  sessionDelivered: (args: { requestId: string; day: string; seconds?: number }) =>
+    call<{ recorded_day: AfterRecord | null; sessions: SessionCounts }>("diary_session_delivered",
+      { p_request_id: args.requestId, p_day: args.day, p_seconds: args.seconds ?? null }),
+  sessionUndo: (day: string) => call<SessionCounts>("diary_session_undo", { p_day: day }),
   month: () => call<MonthSoFar>("diary_month"),
   statement: (period?: string) => call<MonthStatement>("diary_month_statement", period ? { p_period: period } : {}),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents }),
