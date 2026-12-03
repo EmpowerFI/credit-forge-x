@@ -1,7 +1,7 @@
 import { ExternalLink, Trophy } from "lucide-react";
 import type { AboutContent } from "@/content/about";
 
-/** The awards EmpowerFI won, each linking to the listing that shows it. */
+/** The awards EmpowerFI won, each linking to where it can be checked. */
 const AboutAwards = ({ awards }: { awards: AboutContent["awards"] }) => (
   <section id="premios" className="section-padding">
     <div className="container mx-auto space-y-12">
@@ -14,7 +14,7 @@ const AboutAwards = ({ awards }: { awards: AboutContent["awards"] }) => (
         <p className="section-subtitle">{awards.subtitle}</p>
       </div>
 
-      <ul className="grid sm:grid-cols-2 gap-6 max-w-4xl mx-auto">
+      <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
         {awards.items.map(({ place, title, by, desc, prize, href, linkLabel }) => (
           <li key={title} className="glass rounded-2xl p-8 glow-border flex flex-col">
             <div className="flex items-center gap-3 mb-4">

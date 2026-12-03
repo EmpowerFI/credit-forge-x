@@ -472,10 +472,19 @@ export const aboutPt: AboutContent = {
   },
   awards: {
     eyebrow: "Prêmios",
-    titleLead: "Dois primeiros lugares ",
+    titleLead: "Três pódios ",
     titleAccent: "com a EmpowerFI",
-    subtitle: "Desafios da Superteam Brasil em 2026. Os dois podem ser conferidos na Superteam Earn.",
+    subtitle: "Um hackathon global e dois desafios da Superteam Brasil, em 2026. Cada um tem link para o anúncio ou a listagem oficial.",
     items: [
+      {
+        place: "3º lugar global · 1º no Brasil",
+        title: "Dev3pack Global Hackathon",
+        by: "Dev3pack e Solana",
+        desc: "O maior hackathon universitário da Solana: mais de 550 projetos de estudantes do mundo todo, em mais de 30 polos e online.",
+        prize: "Entre 550+ projetos",
+        href: AWARD_URLS.dev3packGlobal,
+        linkLabel: "Ver o anúncio da Dev3pack",
+      },
       {
         place: "1º lugar",
         title: "Dev3pack Solana Build Challenge",
@@ -870,10 +879,19 @@ export const aboutEn: AboutContent = {
   },
   awards: {
     eyebrow: "Awards",
-    titleLead: "Two first places ",
+    titleLead: "Three podium finishes ",
     titleAccent: "with EmpowerFI",
-    subtitle: "Superteam Brasil challenges in 2026. Both can be checked on Superteam Earn.",
+    subtitle: "A global hackathon and two Superteam Brasil challenges, in 2026. Each links to the official announcement or listing.",
     items: [
+      {
+        place: "3rd place worldwide · 1st in Brazil",
+        title: "Dev3pack Global Hackathon",
+        by: "Dev3pack and Solana",
+        desc: "The largest Solana university hackathon: 550+ projects from students around the world, across 30+ build stations and online.",
+        prize: "Out of 550+ projects",
+        href: AWARD_URLS.dev3packGlobal,
+        linkLabel: "See Dev3pack's announcement",
+      },
       {
         place: "1st place",
         title: "Dev3pack Solana Build Challenge",
