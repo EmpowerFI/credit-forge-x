@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, BookOpen, ChartColumn, Handshake, Loader2, PenLine, RefreshCw } from "lucide-react";
+import { BookOpen, ChartColumn, Loader2, PenLine, RefreshCw, Trophy } from "lucide-react";
 import { tr } from "../i18n";
 import { Button } from "@/components/ui/button";
 import { diaryClosed, useDiarySession } from "./db";
@@ -17,9 +17,9 @@ import SignIn from "./SignIn";
 const Enrol = lazy(() => import("./Enrol"));
 const Today = lazy(() => import("./Today"));
 const History = lazy(() => import("./History"));
-const Reminders = lazy(() => import("./Reminders"));
-const Sponsors = lazy(() => import("./Sponsors"));
 const Reports = lazy(() => import("./Reports"));
+const Journey = lazy(() => import("./Journey"));
+const Profile = lazy(() => import("./Profile"));
 
 const waiting = (
   <div className="flex min-h-[50vh] items-center justify-center text-muted-foreground">
@@ -29,8 +29,10 @@ const waiting = (
 
 /**
  * The entrepreneur's diary, mobile first, outside the platform's layout:
- * /app/diario (today), /app/diario/historico, /app/diario/lembretes, and
- * /app/diario/entrar to sign in with a code sent by e-mail.
+ * /app/diario (today), /app/diario/historico, /app/diario/relatorios,
+ * /app/diario/desafios, /app/diario/perfil (her settings, opened from her
+ * initial), and /app/diario/entrar to sign in with a code sent by e-mail.
+ * The old Lembretes and Patrocinadores tabs lead to where they now live.
  */
 export default function DiaryApp() {
   useDiaryPwa(!diaryClosed);
@@ -52,9 +54,13 @@ export default function DiaryApp() {
           <Route element={<Gate />}>
             <Route index element={<Today />} />
             <Route path="historico" element={<History />} />
-            <Route path="lembretes" element={<Reminders />} />
             <Route path="relatorios" element={<Reports />} />
-            <Route path="patrocinadores" element={<Sponsors />} />
+            <Route path="desafios" element={<Journey />} />
+            <Route path="perfil" element={<Profile />} />
+            <Route path="perfil/:section" element={<Profile />} />
+            {/* A reminder notification still opens /lembretes. */}
+            <Route path="lembretes" element={<Navigate to="/app/diario/perfil/lembretes" replace />} />
+            <Route path="patrocinadores" element={<Navigate to="/app/diario/desafios" replace />} />
             <Route path="*" element={<Navigate to="/app/diario" replace />} />
           </Route>
         </Routes>
@@ -126,7 +132,7 @@ function Layout({ name, userId }: { name: string; userId: string }) {
       data-tour={tourName}
       className={({ isActive }) =>
         `group flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-          isActive ? "font-semibold text-foreground" : "text-muted-foreground"
+          isActive ? "font-semibold text-accent" : "text-muted-foreground"
         }`}
     >
       {({ isActive }) => (
@@ -144,11 +150,11 @@ function Layout({ name, userId }: { name: string; userId: string }) {
       <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-3 px-4">
           <DiaryLogo />
-          <div className="flex min-w-0 items-center gap-3">
-            {/* Sponsors' logos live in their own tab: with several sponsors, the header has no room for them. */}
+          <Link to="/app/diario/perfil" aria-label={tr({ en: "Your profile and settings", pt: "Seu perfil e configurações" })}
+            className="flex min-h-11 min-w-0 items-center gap-3 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="max-w-[8rem] truncate text-sm">{name}</span>
             <Avatar name={name} />
-          </div>
+          </Link>
         </div>
       </header>
       <div aria-live="polite">
@@ -175,8 +181,7 @@ function Layout({ name, userId }: { name: string; userId: string }) {
           {tab("/app/diario", tr({ en: "Today", pt: "Hoje" }), PenLine, true)}
           {tab("/app/diario/historico", tr({ en: "History", pt: "Histórico" }), BookOpen, false, "tab-history")}
           {tab("/app/diario/relatorios", tr({ en: "Reports", pt: "Relatórios" }), ChartColumn)}
-          {tab("/app/diario/patrocinadores", tr({ en: "Sponsors", pt: "Patrocinadores" }), Handshake)}
-          {tab("/app/diario/lembretes", tr({ en: "Reminders", pt: "Lembretes" }), Bell)}
+          {tab("/app/diario/desafios", tr({ en: "Challenges", pt: "Desafios" }), Trophy, false, "tab-challenges")}
         </div>
       </nav>
       {touring && <Tour steps={TOUR} onClose={endTour} />}

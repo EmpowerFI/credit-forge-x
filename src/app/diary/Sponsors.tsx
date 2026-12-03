@@ -20,11 +20,11 @@ export default function Sponsors() {
   const partners = useQuery({ queryKey: [...PROFILE_KEY, "partners"], queryFn: diary.partners });
 
   return (
-    <div className="space-y-8 pt-2">
+    <div className="space-y-8">
       <section className="space-y-4" aria-labelledby="sponsors-title" aria-busy={list.isLoading}>
-        <h1 id="sponsors-title" className="font-heading text-xl font-semibold">
-          {tr({ en: "Who supports you", pt: "Quem apoia você" })}
-        </h1>
+        <h2 id="sponsors-title" className="font-heading text-lg font-semibold">
+          {tr({ en: "Who supports your journey", pt: "Quem apoia sua jornada" })}
+        </h2>
 
         {list.isLoading && <Waiting />}
         {list.error && <Failed error={list.error} retry={() => void list.refetch()} />}

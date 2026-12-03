@@ -330,7 +330,18 @@
   :root:not(.dark) .rounded-xl { border-radius: 0.25rem; }
   /* The diary is an app in her hand, not a page of the site: it keeps the
      softer corners of its own screens (founder's mock-ups, 04/11/2026). */
-  :root:not(.dark) .diary { --radius: 0.75rem; }
+  /* The money colours follow the design review of December 2026: sales blue
+     #216B9B, expenses terracotta #A55A22, a positive result green #337B53,
+     each above 4.5:1 on white and on the cream field. */
+  :root:not(.dark) .diary {
+    /* The brand's serif stays on titles (font-heading); forms, buttons and
+       figures read in the sans. */
+    font-family: var(--font-ui);
+    --radius: 0.75rem;
+    --sales: 204 65% 37%;
+    --expense: 26 66% 39%;
+    --positive: 147 41% 34%;
+  }
   :root:not(.dark) .diary .rounded-xl { border-radius: 0.875rem; }
   :root:not(.dark) .diary .rounded-2xl { border-radius: 1rem; }
 

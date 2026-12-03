@@ -1,17 +1,16 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Gift, Loader2 } from "lucide-react";
+import { ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { tr } from "../i18n";
-import { diary, diaryErrorText, type DiaryProfile, type OpenCampaign, PROFILE_KEY, type Reward, rewardMoney } from "./diary";
+import { ddmm, diary, diaryErrorText, type DiaryProfile, type OpenCampaign, PROFILE_KEY, type Reward, rewardMoney } from "./diary";
 import SponsorLogo from "./SponsorLogo";
 
 // Conta.vc pays the campaign rewards; new accounts open through EmpowerFI's referral link.
 const CONTAVC_SIGNUP = "https://app.conta.vc/ref/danbr";
 
-const ddmm = (day: string) => day.slice(0, 10).split("-").reverse().join("/");
 
 /**
  * Open campaigns, joined with one tap. Shown only while she is EmpowerFI's:
@@ -202,63 +201,12 @@ export function MyRewards({ profile }: { profile: DiaryProfile }) {
 }
 
 /**
- * On Today, while she is in a campaign that pays each woman who completes it
- * (20270107): the amount, the days she has recorded of those she opens, and
- * what happens next. EmpowerFI pays it by hand for now.
- */
-export function CampaignRewardCard({ profile }: { profile: DiaryProfile }) {
-  const inCampaign = Boolean(profile.campaign && !profile.campaign.is_default);
-  const reward = useQuery({ queryKey: [...PROFILE_KEY, "campaign-reward"], queryFn: diary.campaignReward, enabled: inCampaign });
-  const r = reward.data;
-  if (!inCampaign || !r) return null;
-  const share = r.open_days > 0 ? Math.min(100, Math.round((r.kept / r.open_days) * 100)) : 0;
-
-  return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-labelledby="campaign-reward-title">
-      <div className="flex items-start justify-between gap-3">
-        <h2 id="campaign-reward-title" className="flex items-center gap-2 font-heading text-lg font-semibold">
-          <Gift size={18} className="text-primary" aria-hidden="true" />
-          {tr({ en: "Your campaign reward", pt: "Recompensa da campanha" })}
-        </h2>
-        <span className="shrink-0 text-right font-heading text-lg font-semibold tabular-nums">
-          {rewardMoney(r.reward_cents, r.reward_currency)}
-          {r.reward_currency === "USD" && r.reward_brl_approx_cents ? (
-            <span className="block text-xs font-normal text-muted-foreground">≈ {rewardMoney(r.reward_brl_approx_cents)}</span>
-          ) : null}
-        </span>
-      </div>
-      <p className="text-sm text-muted-foreground">{r.campaign}</p>
-      <div className="space-y-1.5">
-        <div className="flex justify-between text-sm">
-          <span>{tr({ en: "Days recorded", pt: "Dias registrados" })}</span>
-          <span className="tabular-nums">{tr({ en: `${r.kept} of ${r.open_days}`, pt: `${r.kept} de ${r.open_days}` })}</span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={r.open_days} aria-valuenow={r.kept}
-          aria-label={tr({ en: "Days recorded", pt: "Dias registrados" })}>
-          <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
-        </div>
-      </div>
-      <p className="text-sm">
-        {r.paid_at
-          ? tr({ en: "Paid. Thank you for keeping every day!", pt: "Recompensa paga. Parabéns por registrar todos os dias!" })
-          : r.completed
-            ? tr({ en: "You completed it! EmpowerFI will send your reward.", pt: "Você completou! A EmpowerFI vai enviar a sua recompensa." })
-            : tr({
-              en: `Record every day your business opens until ${ddmm(r.until)} to receive it.`,
-              pt: `Registre todos os dias em que o seu negócio abrir até ${ddmm(r.until)} para receber.`,
-            })}
-      </p>
-      {!r.paid_at && <ContaVc />}
-    </section>
-  );
-}
-
-/**
  * Where her reward goes: her personal account at Conta.vc (20270115). She
  * opens it herself, subject to Conta.vc's approval, and gives her user, the
- * "@" under her name in the app. EmpowerFI deposits there by hand.
+ * "@" under her name in the app. EmpowerFI deposits there by hand. The steps
+ * show only once she starts setting it up (design review, December 2026).
  */
-function ContaVc() {
+export function RewardPayout() {
   const queryClient = useQueryClient();
   const saved = useQuery({ queryKey: [...PROFILE_KEY, "contavc"], queryFn: diary.contavc });
   const [editing, setEditing] = useState(false);
@@ -266,7 +214,6 @@ function ContaVc() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const handle = saved.data ?? null;
-  const showForm = editing || (!saved.isLoading && !handle);
 
   const save = async () => {
     setBusy(true);
@@ -283,14 +230,13 @@ function ContaVc() {
   };
 
   return (
-    <div className="space-y-3 border-t border-border pt-3">
-      <h3 className="font-heading text-base font-semibold">{tr({ en: "Receive it at Conta.vc", pt: "Receber no Conta.vc" })}</h3>
-      <p className="text-sm text-muted-foreground">
-        {tr({
-          en: "When you complete the campaign, EmpowerFI deposits the reward in your personal Conta.vc account, subject to Conta.vc's account conditions.",
-          pt: "Quando você completar a campanha, a EmpowerFI deposita a recompensa na sua conta pessoal do Conta.vc, sujeito às condições de abertura de conta do Conta.vc.",
-        })}
-      </p>
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-labelledby="payout-title">
+      <div>
+        <h2 id="payout-title" className="font-heading text-lg font-semibold">{tr({ en: "Receiving the reward", pt: "Recebimento da recompensa" })}</h2>
+        {!saved.isLoading && !handle && (
+          <p className="text-sm text-muted-foreground">{tr({ en: "Conta.vc not set up yet", pt: "Conta.vc ainda não configurada" })}</p>
+        )}
+      </div>
       {saved.isError && <p role="alert" className="text-sm text-destructive">{diaryErrorText(saved.error)}</p>}
       {handle && !editing && (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-secondary px-3 py-2">
@@ -303,37 +249,56 @@ function ContaVc() {
           </Button>
         </div>
       )}
-      {showForm && (
-        <form className="space-y-2" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <Label htmlFor="contavc-handle">{tr({ en: "Your Conta.vc user", pt: "Seu usuário no Conta.vc" })}</Label>
-          <Input id="contavc-handle" value={value} onChange={(e) => setValue(e.target.value)} placeholder="@seuusuario"
-            autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
-            aria-describedby="contavc-steps" aria-invalid={error ? true : undefined} className="h-11 text-base" />
-          <p role="alert" aria-live="polite" className="min-h-0 text-sm text-destructive">{error}</p>
-          <div className="flex gap-2">
-            <Button type="submit" className="h-11" disabled={busy || !value.trim()}>
-              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {tr({ en: "Save", pt: "Salvar" })}
-            </Button>
-            {editing && (
-              <Button type="button" variant="ghost" className="h-11" disabled={busy} onClick={() => { setEditing(false); setError(null); }}>
+      {!handle && !editing && !saved.isLoading && (
+        <>
+          <p className="text-sm">
+            {tr({
+              en: "Set up your account to receive the reward when you complete the challenge, subject to Conta.vc's approval.",
+              pt: "Configure sua conta para receber a recompensa ao concluir o desafio, sujeito à aprovação do Conta.vc.",
+            })}
+          </p>
+          <Button variant="outline" className="h-12 w-full" onClick={() => { setError(null); setEditing(true); }}>
+            {tr({ en: "Set up receiving", pt: "Configurar recebimento" })}
+          </Button>
+        </>
+      )}
+      {editing && (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {tr({
+              en: "When you complete the campaign, EmpowerFI deposits the reward in your personal Conta.vc account, subject to Conta.vc's account conditions.",
+              pt: "Quando você completar a campanha, a EmpowerFI deposita a recompensa na sua conta pessoal do Conta.vc, sujeito às condições de abertura de conta do Conta.vc.",
+            })}
+          </p>
+          <ol id="contavc-steps" className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>
+              <a href={CONTAVC_SIGNUP} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
+                {tr({ en: "Open your personal account at Conta.vc", pt: "Crie sua conta pessoal no Conta.vc" })}
+              </a>
+              {tr({ en: ". Opening the account is subject to approval.", pt: ". A abertura da conta está sujeita a aprovação." })}
+            </li>
+            <li>{tr({ en: "In the app, tap your round icon in the top right corner.", pt: "No app, toque no seu ícone redondo no canto superior direito." })}</li>
+            <li>{tr({ en: "Under your name is your user, starting with @ (for example: @danbr).", pt: "Abaixo do seu nome aparece o seu usuário, começando com @ (por exemplo: @danbr)." })}</li>
+            <li>{tr({ en: "Type that user here.", pt: "Digite esse usuário aqui." })}</li>
+          </ol>
+          <form className="space-y-2" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }}>
+            <Label htmlFor="contavc-handle">{tr({ en: "Your Conta.vc user", pt: "Seu usuário no Conta.vc" })}</Label>
+            <Input id="contavc-handle" value={value} onChange={(e) => setValue(e.target.value)} placeholder="@seuusuario"
+              autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
+              aria-describedby="contavc-steps" aria-invalid={error ? true : undefined} className="h-12 text-base" />
+            <p role="alert" aria-live="polite" className="min-h-0 text-sm text-destructive">{error}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="submit" className="h-12" disabled={busy || !value.trim()}>
+                {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+                {tr({ en: "Save", pt: "Salvar" })}
+              </Button>
+              <Button type="button" variant="outline" className="h-12" disabled={busy} onClick={() => { setEditing(false); setError(null); }}>
                 {tr({ en: "Cancel", pt: "Cancelar" })}
               </Button>
-            )}
-          </div>
-        </form>
+            </div>
+          </form>
+        </>
       )}
-      <ol id="contavc-steps" className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        <li>
-          <a href={CONTAVC_SIGNUP} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-2">
-            {tr({ en: "Open your personal account at Conta.vc", pt: "Crie sua conta pessoal no Conta.vc" })}
-          </a>
-          {tr({ en: ". Opening the account is subject to approval.", pt: ". A abertura da conta está sujeita a aprovação." })}
-        </li>
-        <li>{tr({ en: "In the app, tap your round icon in the top right corner.", pt: "No app, toque no seu ícone redondo no canto superior direito." })}</li>
-        <li>{tr({ en: "Under your name is your user, starting with @ (for example: @danbr).", pt: "Abaixo do seu nome aparece o seu usuário, começando com @ (por exemplo: @danbr)." })}</li>
-        <li>{tr({ en: "Type that user here.", pt: "Digite esse usuário aqui." })}</li>
-      </ol>
-    </div>
+    </section>
   );
 }

@@ -94,6 +94,13 @@ export interface FromApp {
 }
 
 export type PaymentMethod = "pix" | "cash" | "debit_card" | "credit_card" | "voucher" | "fiado";
+/**
+ * Why a day had no money in or out: the business did not open, it opened and
+ * sold nothing, or she worked for a client who had already paid (a session of
+ * a package paid in advance). Only "closed" takes the day out of her open days.
+ */
+export type QuietReason = "closed" | "no_sales" | "prepaid";
+
 export type Category =
   | "stock" | "packaging" | "fees" | "app_fees" | "transport" | "rent_utilities"
   | "marketing" | "staff" | "withdrawal" | "equipment" | "debt" | "other";
@@ -111,7 +118,7 @@ export interface Line {
 export interface DaySummary {
   day: string;
   quiet: boolean;
-  quiet_reason: "closed" | "no_sales" | null;
+  quiet_reason: QuietReason | null;
   sales_cents: number;
   expenses_cents: number;
   week_kept: number;
@@ -248,7 +255,7 @@ export interface DayCash {
 export interface HistoryDay {
   day: string;
   no_activity: boolean;
-  quiet_reason: "closed" | "no_sales" | null;
+  quiet_reason: QuietReason | null;
   /** What moved that day; absent from a database older than 20261221. */
   money?: DayCash;
   /** Instalments of lines from other days that fell due that day (20270113). */
@@ -282,7 +289,7 @@ export const diary = {
   profile: () => call<DiaryProfile>("diary_profile"),
   enrol: (profile: EnrolForm) =>
     call<string>("diary_enrol", { p_profile: profile, p_text_version: CONSENT_TEXT_VERSION }),
-  record: (args: { requestId: string; day: string; lines: Line[]; noActivity?: boolean; quietReason?: "closed" | "no_sales" | null; seconds?: number }) =>
+  record: (args: { requestId: string; day: string; lines: Line[]; noActivity?: boolean; quietReason?: QuietReason | null; seconds?: number }) =>
     call<AfterRecord>("diary_record", {
       p_request_id: args.requestId,
       p_day: args.day,
@@ -766,4 +773,23 @@ export function shortDay(day: string): string {
   const d = new Date(`${day}T12:00:00Z`);
   const weekday = d.toLocaleDateString(tr({ en: "en-GB", pt: "pt-BR" }), { weekday: "short", timeZone: "UTC" }).replace(".", "");
   return `${weekday}, ${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
+}
+
+// ------------------------------------------------------------------ the design review of December 2026
+
+/** "30/12/2026" from "2026-12-30". */
+export const ddmm = (day: string) => day.slice(0, 10).split("-").reverse().join("/");
+
+export const NEED_QUESTION = { en: "How much do you want to earn from your business a month?", pt: "Quanto você quer receber do seu negócio por mês?" };
+
+/** How far the month's result has come towards her pay target: the share, and what is still missing. */
+export function goalProgress(resultCents: number, needCents: number) {
+  const share = needCents > 0 ? Math.max(0, resultCents) / needCents : 0;
+  return { share, pct: Math.min(999, Math.floor(share * 100)), missing: Math.max(0, needCents - Math.max(0, resultCents)) };
+}
+
+/** "Quarta-feira, 2 de dezembro". */
+export function longDay(day: string, locale: string): string {
+  const s = new Date(`${day}T12:00:00Z`).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
