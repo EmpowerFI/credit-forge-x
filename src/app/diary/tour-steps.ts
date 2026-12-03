@@ -25,8 +25,8 @@ export const TOUR: TourStep[] = [
     alt: { en: "The Today screen", pt: "A tela Hoje" },
     title: { en: "Note your day", pt: "Anote o seu dia" },
     body: {
-      en: "Tap Note a sale or expense. No activity? Tap No activity and choose what happened.",
-      pt: "Toque em Anotar venda ou gasto. Sem movimento? Toque em Não tive movimento e escolha o que aconteceu.",
+      en: "Tap Note a sale or expense. No activity? Tap No activity. Served a client who had already paid? Tap Session already paid.",
+      pt: "Toque em Anotar venda ou gasto. Sem movimento? Toque em Não tive movimento. Atendeu cliente que já tinha pago? Toque em Atendimento já pago.",
     },
   },
   {

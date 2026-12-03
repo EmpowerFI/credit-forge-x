@@ -34,11 +34,9 @@ function dayTitle(day: string, today: string): string {
 const quietText = (d: HistoryDay) =>
   d.quiet_reason === "closed"
     ? tr({ en: "Business closed", pt: "Negócio fechado" })
-    : d.quiet_reason === "no_sales"
-      ? tr({ en: "Opened, no sales", pt: "Abriu e não vendeu" })
-      : d.quiet_reason === "prepaid"
-        ? tr({ en: "Session paid in advance", pt: "Atendimento pago com antecedência" })
-        : tr({ en: "No activity", pt: "Sem movimento" });
+    : d.quiet_reason === "prepaid"
+      ? tr({ en: "Session already paid", pt: "Atendimento já pago" })
+      : tr({ en: "No activity", pt: "Sem movimento" });
 
 /**
  * The days she kept, newest first, each folded to its totals and opened on

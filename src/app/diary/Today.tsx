@@ -114,7 +114,6 @@ export default function Today() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AfterRecord | null>(null);
-  const [quietAsk, setQuietAsk] = useState(false);
   const started = useRef(Date.now());
   const seconds = () => Math.min(3600, Math.round((Date.now() - started.current) / 1000));
 
@@ -139,7 +138,6 @@ export default function Today() {
     setDay(d);
     setNoted(loadPending(d));
     setMode("ask");
-    setQuietAsk(false);
     setError(null);
     window.scrollTo({ top: 0 });
   };
@@ -147,7 +145,6 @@ export default function Today() {
   const restart = () => {
     setMode("ask");
     setResult(null);
-    setQuietAsk(false);
     setError(null);
     started.current = Date.now();
   };
@@ -239,8 +236,7 @@ export default function Today() {
 
   if (mode === "entry") {
     return (
-      <Entry day={day} today={today} entries={liveEntries} onSave={saveLine} onDone={closeEntry}
-        onPrepaid={async () => finish(await diary.record({ requestId: newRequestId(), day, lines: [], noActivity: true, quietReason: "prepaid", seconds: seconds() }))} />
+      <Entry day={day} today={today} entries={liveEntries} onSave={saveLine} onDone={closeEntry} />
     );
   }
 
@@ -294,24 +290,14 @@ export default function Today() {
           {recorded ? tr({ en: "Note more", pt: "Anotar mais" }) : tr({ en: "Note a sale or expense", pt: "Anotar venda ou gasto" })}
         </Button>
         {!recorded && !quietKept && !restDay && (
-          quietAsk ? (
-            <div data-tour="quiet" role="group" aria-labelledby="quiet-title" className="space-y-2 rounded-lg bg-secondary p-3">
-              <p id="quiet-title" className="text-sm font-medium">{isToday ? tr({ en: "What happened today?", pt: "O que aconteceu hoje?" }) : tr({ en: "What happened yesterday?", pt: "O que aconteceu ontem?" })}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <Button variant="outline" className="h-12 bg-card" disabled={busy} onClick={() => void recordQuiet("no_sales")}>
-                  {tr({ en: "Open, no sales", pt: "Abri e não vendi" })}
-                </Button>
-                <Button variant="outline" className="h-12 bg-card" disabled={busy} onClick={() => void recordQuiet("closed")}>
-                  {tr({ en: "Did not open", pt: "Não abri" })}
-                </Button>
-              </div>
-              <Button variant="ghost" className="h-10 w-full" disabled={busy} onClick={() => setQuietAsk(false)}>{tr({ en: "Cancel", pt: "Cancelar" })}</Button>
-            </div>
-          ) : (
-            <Button data-tour="quiet" variant="outline" className="h-12 w-full text-base" disabled={busy} onClick={() => setQuietAsk(true)}>
+          <div data-tour="quiet" className="grid grid-cols-2 gap-2">
+            <Button variant="outline" className="h-auto min-h-12 whitespace-normal py-2 text-base leading-snug" disabled={busy} onClick={() => void recordQuiet("no_sales")}>
               {tr({ en: "No activity", pt: "Não tive movimento" })}
             </Button>
-          )
+            <Button variant="outline" className="h-auto min-h-12 whitespace-normal py-2 text-base leading-snug" disabled={busy} onClick={() => void recordQuiet("prepaid")}>
+              {tr({ en: "Session already paid", pt: "Atendimento já pago" })}
+            </Button>
+          </div>
         )}
         <button type="button" data-tour="day" onClick={() => pickDay(isToday ? addDays(today, -1) : today)}
           className="mx-auto flex min-h-10 items-center text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -340,11 +326,9 @@ export default function Today() {
           {quietKept
             ? keptDay?.quiet_reason === "closed"
               ? tr({ en: "Recorded: did not open.", pt: "Registrado: não abriu." })
-              : keptDay?.quiet_reason === "no_sales"
-                ? tr({ en: "Recorded: open, no sales.", pt: "Registrado: abriu e não vendeu." })
-                : keptDay?.quiet_reason === "prepaid"
-                  ? tr({ en: "Recorded: session paid in advance.", pt: "Registrado: atendimento pago com antecedência." })
-                  : tr({ en: "Recorded: no activity.", pt: "Registrado: sem movimento." })
+              : keptDay?.quiet_reason === "prepaid"
+                ? tr({ en: "Recorded: session already paid.", pt: "Registrado: atendimento já pago." })
+                : tr({ en: "Recorded: no activity.", pt: "Registrado: sem movimento." })
             : recorded
               ? liveEntries.length === 1
                 ? tr({ en: "Day recorded · 1 item", pt: "Dia registrado · 1 lançamento" })
@@ -467,45 +451,23 @@ function instalmentHint(d: LineDraft): string | null {
  * and whether it is paid later. The same fields add a line or, while she
  * corrects one, change it.
  */
-type EntryTab = "sale" | "expense" | "prepaid";
-
-/** Venda ⇄ Gasto: a sale has no category, and instalments start over. */
-const switchKind = (d: LineDraft, k: "sale" | "expense"): Partial<LineDraft> & LineDraft =>
-  ({ ...d, kind: k, category: k === "sale" ? "" : d.category, installments: 1 });
-
-/**
- * Venda | Gasto, and on a new entry a third tab: a session a client had
- * already paid for, which brings no money in on the day it is delivered.
- */
-function KindTabs({ value, onChange, withPrepaid = false }: {
-  value: EntryTab; onChange: (tab: EntryTab) => void; withPrepaid?: boolean;
-}) {
-  const tabs: EntryTab[] = withPrepaid ? ["sale", "expense", "prepaid"] : ["sale", "expense"];
-  const label = { sale: tr({ en: "Sale", pt: "Venda" }), expense: tr({ en: "Expense", pt: "Gasto" }), prepaid: tr({ en: "Session already paid", pt: "Atendimento já pago" }) };
-  return (
-    <div role="group" aria-label={tr({ en: "What to note", pt: "O que anotar" })}
-      className={`grid gap-1 rounded-xl bg-secondary p-1 ${withPrepaid ? "grid-cols-3" : "grid-cols-2"}`}>
-      {tabs.map((k) => (
-        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-          className={`min-h-11 rounded-lg px-1 leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            k === "prepaid" ? "text-sm" : "text-base"} ${value === k ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}>
-          {label[k]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function LineFields({ draft, set, day, autoFocus = false, tabs = true }: {
+function LineFields({ draft, set, day, autoFocus = false }: {
   draft: LineDraft; set: (patch: Partial<LineDraft>) => void; day: string; autoFocus?: boolean;
-  /** False when the caller draws the tabs itself. */
-  tabs?: boolean;
 }) {
   const sale = draft.kind === "sale";
   const hint = instalmentHint(draft);
   return (
     <>
-      {tabs && <KindTabs value={draft.kind} onChange={(k) => k !== "prepaid" && set(switchKind(draft, k))} />}
+      <div role="group" aria-label={tr({ en: "Sale or expense", pt: "Venda ou gasto" })} className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
+        {(["sale", "expense"] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={draft.kind === k}
+            onClick={() => set({ kind: k, category: k === "sale" ? "" : draft.category, installments: 1 })}
+            className={`min-h-11 rounded-lg text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              draft.kind === k ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}>
+            {k === "sale" ? tr({ en: "Sale", pt: "Venda" }) : tr({ en: "Expense", pt: "Gasto" })}
+          </button>
+        ))}
+      </div>
       <div className="rounded-xl border border-border bg-card px-4 py-3 focus-within:ring-2 focus-within:ring-ring">
         <label htmlFor="line-amount" className="block text-sm text-muted-foreground">{tr({ en: "What was the amount?", pt: "Qual foi o valor?" })}</label>
         <div className="flex items-baseline gap-2">
@@ -576,18 +538,15 @@ function LineFields({ draft, set, day, autoFocus = false, tabs = true }: {
  * The form empties for the next one, ready with the same kind and the same
  * way of paying; what the day already has shows below, each line removable.
  */
-function Entry({ day, today, entries, onSave, onDone, onPrepaid }: {
+function Entry({ day, today, entries, onSave, onDone }: {
   day: string;
   today: string;
   entries: HistoryEntry[];
   onSave: (l: Line) => Promise<void>;
   onDone: () => void;
-  /** Records the day as a session paid in advance, and closes the form. */
-  onPrepaid: () => Promise<void>;
 }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<LineDraft>(blank("sale"));
-  const [prepaid, setPrepaid] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -633,54 +592,12 @@ function Entry({ day, today, entries, onSave, onDone, onPrepaid }: {
           <h1 id="entry-title" className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "Note a movement", pt: "Anotar movimentação" })}</h1>
           <span className="shrink-0 text-sm text-muted-foreground">{day === today ? tr({ en: "Today", pt: "Hoje" }) : tr({ en: "Yesterday", pt: "Ontem" })}</span>
         </div>
-        <KindTabs withPrepaid value={prepaid ? "prepaid" : draft.kind}
-          onChange={(k) => {
-            setProblem(null);
-            if (k === "prepaid") return setPrepaid(true);
-            setPrepaid(false);
-            setSaved(false);
-            setDraft((d) => switchKind(d, k));
-          }} />
-        {prepaid ? (
-          entries.length > 0 ? (
-            <p className="rounded-xl bg-secondary p-4 text-base leading-relaxed">
-              {tr({ en: "This day already has sales or expenses, so it already counts as a day you worked. There is nothing else to record.",
-                pt: "Este dia já tem vendas ou gastos, então já conta como dia trabalhado. Não precisa registrar mais nada." })}
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-base leading-relaxed">
-                {tr({ en: "Did you serve a client who had already paid, for a package or a treatment? Record it here: the day counts as a day you worked.",
-                  pt: "Atendeu cliente que já tinha pago um pacote ou tratamento? Registre aqui: o dia conta como dia trabalhado." })}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                {tr({ en: "The package's money stays on the day you received it, noted as a sale.",
-                  pt: "O valor do pacote fica no dia em que você recebeu, anotado como venda." })}
-              </p>
-            </div>
-          )
-        ) : (
-          <LineFields draft={draft} day={day} autoFocus tabs={false} set={(patch) => { setSaved(false); setDraft((d) => ({ ...d, ...patch })); }} />
-        )}
+        <LineFields draft={draft} day={day} autoFocus set={(patch) => { setSaved(false); setDraft((d) => ({ ...d, ...patch })); }} />
         {problem && <p role="alert" className="text-sm font-medium text-destructive">{problem}</p>}
-        {prepaid ? (
-          entries.length === 0 && (
-            <Button type="button" className="h-12 w-full text-base" disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setProblem(null);
-                try { await onPrepaid(); } catch (e) { setProblem(diaryErrorText(e)); } finally { setBusy(false); }
-              }}>
-              {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {tr({ en: "Record session", pt: "Registrar atendimento" })}
-            </Button>
-          )
-        ) : (
-          <Button type="submit" className="h-12 w-full text-base" disabled={busy || !draft.amount.trim()}>
-            {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
-            {sale ? tr({ en: "Save sale", pt: "Salvar venda" }) : tr({ en: "Save expense", pt: "Salvar gasto" })}
-          </Button>
-        )}
+        <Button type="submit" className="h-12 w-full text-base" disabled={busy || !draft.amount.trim()}>
+          {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {sale ? tr({ en: "Save sale", pt: "Salvar venda" }) : tr({ en: "Save expense", pt: "Salvar gasto" })}
+        </Button>
       </form>
 
       <div aria-live="polite">
