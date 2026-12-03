@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, breakEven, brl, cachedToday, dayMoney, payShare, dayName, diaryErrorText, mondayOf, parseReais, progressIcon, PROGRESS_ICONS, rewardMoney, signedBrl, spToday, weekSpan } from "./diary";
+import { addDays, breakEven, goalProgress, brl, cachedToday, dayMoney, payShare, dayName, diaryErrorText, mondayOf, parseReais, progressIcon, PROGRESS_ICONS, rewardMoney, signedBrl, spToday, weekSpan } from "./diary";
 
 describe("rewardMoney", () => {
   it("says a reward in reais as before, and one in dollars with the reais beside it", () => {
@@ -146,5 +146,13 @@ describe("profit, with her salary as a cost", () => {
     const over = breakEven({ sales_cents: 450_000, expenses_cents: 190_000, monthly_need_cents: 200_000, today: "2026-11-30" }, [1, 2, 3, 4, 5, 6, 7], true)!;
     expect([over.covered, over.missing, over.profit, over.perOpenDay]).toEqual([1, 0, 60_000, null]);
     expect(breakEven({ sales_cents: 1, expenses_cents: 0, monthly_need_cents: null, today: "2026-11-04" }, [1], false)).toBeNull();
+  });
+});
+
+describe("goalProgress", () => {
+  it("measures the result against her pay goal, never below zero", () => {
+    expect(goalProgress(26_300, 150_000)).toEqual({ share: 26_300 / 150_000, pct: 17, missing: 123_700 });
+    expect(goalProgress(-5_000, 150_000)).toEqual({ share: 0, pct: 0, missing: 150_000 });
+    expect(goalProgress(200_000, 150_000).missing).toBe(0);
   });
 });

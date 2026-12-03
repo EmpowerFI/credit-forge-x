@@ -1,60 +1,209 @@
 import { type ReactNode, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
-import { ProfitValue } from "./Month";
+import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
 import {
-  brl, categoryLabel, diary, diaryErrorText, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS, profitLabel,
+  brl, categoryLabel, diary, diaryErrorText, goalProgress, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS,
 } from "./diary";
 
 /**
- * Her reports: the month in plain words, not an accountant's statement. One
- * sentence first, then what came in, what went out (variable, fixed, other),
- * what was left before her salary and, after it, the profit or the loss; and
- * her weekly readings. The month counts money as "Seu mês" does, so the two agree.
+ * Her reports: the month at a glance first, then, on a tap, the statement in
+ * plain words -- what came in, what went out (variable, fixed, other) and
+ * what was left before she takes her pay -- and her weekly readings. Her pay
+ * is a goal the result moves towards, never a cost (design review, December
+ * 2026). The month counts money as "Seu mês" does, so the two agree.
  */
 export default function Reports() {
   const [period, setPeriod] = useState<string | undefined>(undefined);
+  const [detailed, setDetailed] = useState(false);
   // Under ["diary", "history"]: whatever refreshes her days after a record refreshes this too.
   const statement = useQuery({ queryKey: ["diary", "history", "statement", period ?? "now"], queryFn: () => diary.statement(period) });
   const s = statement.data;
 
   return (
-    <div className="space-y-6">
-      <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "Reports", pt: "Relatórios" })}</h1>
+    <div className="space-y-4">
+      <div className="flex items-end justify-between gap-3">
+        <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "My business", pt: "Meu negócio" })}</h1>
+        {s && s.months.length > 1 && (
+          <div>
+            <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>
+            <select id="statement-month" value={s.period} onChange={(e) => setPeriod(e.target.value)}
+              className="h-11 rounded-lg border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {s.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
 
-      <section className="space-y-3" aria-labelledby="statement-title" aria-busy={statement.isFetching}>
-        <div className="flex items-end justify-between gap-3">
-          <h2 id="statement-title" className="font-heading text-lg font-semibold">{tr({ en: "How your month went", pt: "Como foi o seu mês" })}</h2>
-          {s && s.months.length > 1 && (
-            <div className="space-y-1">
-              <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>
-              <select id="statement-month" value={s.period} onChange={(e) => setPeriod(e.target.value)}
-                className="h-10 rounded-md border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {s.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
-              </select>
-            </div>
-          )}
-        </div>
-
-        {statement.isLoading && <Skeleton className="h-80 w-full" />}
+      <section className="space-y-3" aria-label={tr({ en: "How your month went", pt: "Como foi o seu mês" })} aria-busy={statement.isFetching}>
+        {statement.isLoading && <Skeleton className="h-80 w-full rounded-xl" />}
         {statement.error && (
           <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
             <p>{diaryErrorText(statement.error)}</p>
-            <Button variant="outline" className="h-11" onClick={() => void statement.refetch()}>{tr({ en: "Try again", pt: "Tentar de novo" })}</Button>
+            <Button variant="outline" className="h-12" onClick={() => void statement.refetch()}>{tr({ en: "Try again", pt: "Tentar de novo" })}</Button>
           </div>
         )}
-        {s && <Statement s={s} refreshing={statement.isFetching && !statement.isLoading} />}
+        {s && <Summary s={s} refreshing={statement.isFetching && !statement.isLoading} />}
+        {s && (
+          <>
+            <Button variant="outline" className="h-12 w-full bg-card hover:bg-secondary hover:text-foreground" aria-expanded={detailed} aria-controls="statement-detail"
+              onClick={() => setDetailed(!detailed)}>
+              {tr({ en: "Detailed statement", pt: "Demonstrativo detalhado" })}
+              <ChevronDown className={`transition-transform ${detailed ? "rotate-180" : ""}`} aria-hidden="true" />
+            </Button>
+            {detailed && <div id="statement-detail"><Statement s={s} /></div>}
+          </>
+        )}
       </section>
 
       <AllReadings />
     </div>
   );
 }
+
+/** "1 a 2 de dezembro", or the whole month once it is over. */
+function span(s: MonthStatement): string {
+  const a = new Date(`${s.first_day}T12:00:00Z`);
+  const b = new Date(`${s.to}T12:00:00Z`);
+  const month = b.toLocaleDateString(tr({ en: "en-GB", pt: "pt-BR" }), { month: "long", timeZone: "UTC" });
+  return a.getUTCDate() === b.getUTCDate()
+    ? tr({ en: `${b.getUTCDate()} ${month}`, pt: `${b.getUTCDate()} de ${month}` })
+    : tr({ en: `${a.getUTCDate()} to ${b.getUTCDate()} ${month}`, pt: `${a.getUTCDate()} a ${b.getUTCDate()} de ${month}` });
+}
+
+/**
+ * The month at a glance, before any statement: what came in and went out,
+ * what is left before she takes her pay, how close that is to her pay goal,
+ * how her customers paid and what is still to come in.
+ */
+function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) {
+  const result = s.result_cents;
+  const methods = PAYMENT_METHODS.filter((m) => (s.sales_by_method[m.id] ?? 0) > 0)
+    .sort((a, b) => (s.sales_by_method[b.id] ?? 0) - (s.sales_by_method[a.id] ?? 0));
+  const top = Math.max(1, ...methods.map((m) => s.sales_by_method[m.id] ?? 0));
+  const spentShare = s.sales_cents > 0 ? s.expenses_cents / s.sales_cents : s.expenses_cents > 0 ? 1 : 0;
+  const goal = s.salary_cents !== null ? goalProgress(result, s.salary_cents) : null;
+
+  return (
+    <div className="space-y-3">
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        {span(s)} · {s.days_kept === 1 ? tr({ en: "1 day recorded", pt: "1 dia registrado" }) : tr({ en: `${s.days_kept} days recorded`, pt: `${s.days_kept} dias registrados` })}
+        {refreshing && <Loader2 size={14} className="animate-spin" aria-label={tr({ en: "Updating", pt: "Atualizando" })} />}
+      </p>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="text-sm text-muted-foreground">{tr({ en: "Came in", pt: "Entrou" })}</p>
+          <Money cents={s.sales_cents} tone="sales" size="md" />
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="text-sm text-muted-foreground">{tr({ en: "Went out", pt: "Saiu" })}</p>
+          <Money cents={s.expenses_cents} tone="expense" size="md" />
+        </div>
+      </div>
+
+      <Card labelledBy="result-title" className="space-y-2">
+        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your pay", pt: "Resultado de caixa antes da retirada" })}</h2>
+        <Money cents={result} size="xl" tone={result < 0 ? "alert" : "positive"} />
+        {s.sales_cents > 0 || s.expenses_cents > 0 ? (
+          <>
+            {/* Expenses, then what is left, side by side: each segment named below, never by colour alone. */}
+            <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+              <div className="h-full rounded-l-full bg-expense" style={{ width: `${Math.min(1, spentShare) * 100}%` }} />
+              {spentShare < 1 && <div className="h-full flex-1 rounded-r-full bg-positive" />}
+            </div>
+            <p className="flex justify-between gap-3 text-sm">
+              <span className="text-muted-foreground">{tr({ en: `Expenses: ${pct(spentShare)}`, pt: `Gastos: ${pct(spentShare)}` })}</span>
+              {spentShare <= 1
+                ? <span className="font-semibold">{tr({ en: `Left: ${pct(1 - spentShare)}`, pt: `Restante: ${pct(1 - spentShare)}` })}</span>
+                : <span className="font-semibold text-alert">{tr({ en: "Expenses above sales", pt: "Gastos acima das vendas" })}</span>}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">{tr({ en: "No sales or expenses this month.", pt: "Nenhuma venda ou gasto neste mês." })}</p>
+        )}
+        {s.taken_home_cents > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {tr({ en: `Taken home this month: ${brl(s.taken_home_cents)}`, pt: `Retirada para casa no mês: ${brl(s.taken_home_cents)}` })}
+          </p>
+        )}
+      </Card>
+
+      <Card labelledBy="goal-title" className="space-y-2">
+        <h2 id="goal-title" className="font-heading text-lg font-semibold">{tr({ en: "My pay goal", pt: "Minha meta de remuneração" })}</h2>
+        {goal && s.salary_cents !== null ? (
+          <>
+            <p className="flex justify-between gap-3 text-sm">
+              <span className="font-ui tabular-nums text-muted-foreground">{brl(Math.max(0, result))}</span>
+              <span className="font-ui font-semibold tabular-nums">{tr({ en: `of ${brl(s.salary_cents)}`, pt: `de ${brl(s.salary_cents)}` })}</span>
+            </p>
+            <Bar share={goal.share} label={tr({ en: "Towards your monthly pay goal", pt: "Rumo à sua meta mensal" })}
+              valueText={tr({ en: `${goal.pct}% of the goal`, pt: `${goal.pct}% da meta` })} />
+            <p className="text-sm text-muted-foreground">
+              {tr({ en: `${goal.pct}% of the goal reached`, pt: `${goal.pct}% da meta alcançada` })}
+              {goal.missing > 0 && <> · {tr({ en: `${brl(goal.missing)} to go`, pt: `faltam ${brl(goal.missing)}` })}</>}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {tr({
+              en: "Set how much you want to earn from your business a month, in your profile, to follow it here.",
+              pt: "Diga quanto você quer receber do seu negócio por mês, no seu perfil, para acompanhar aqui.",
+            })}{" "}
+            <MoreLink to="/app/diario/perfil/negocio">{tr({ en: "Set my goal", pt: "Definir minha meta" })}</MoreLink>
+          </p>
+        )}
+      </Card>
+
+      {methods.length > 0 && (
+        <Card labelledBy="methods-title" className="space-y-3">
+          <h2 id="methods-title" className="font-heading text-lg font-semibold">{tr({ en: "How your customers paid", pt: "Como suas clientes pagaram" })}</h2>
+          <ul className="space-y-3">
+            {methods.map((m) => {
+              const cents = s.sales_by_method[m.id] ?? 0;
+              return (
+                <li key={m.id} className="space-y-1">
+                  <p className="flex justify-between gap-3 text-sm">
+                    <span className="text-muted-foreground">{methodLabel(m.id)}</span>
+                    <span className="font-ui font-semibold tabular-nums">{brl(cents)}</span>
+                  </p>
+                  <div className="h-2 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                    <div className="h-full rounded-full bg-sales" style={{ width: `${(cents / top) * 100}%` }} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      {(s.receivable_cents > 0 || s.payable_cents > 0) && (
+        <Card labelledBy="coming-title" className="space-y-2">
+          <h2 id="coming-title" className="font-heading text-lg font-semibold">{tr({ en: "Coming up", pt: "Próximos recebimentos" })}</h2>
+          {s.receivable_cents > 0 && (
+            <div>
+              <Money cents={s.receivable_cents} />
+              <p className="text-sm text-muted-foreground">{tr({ en: "Sales you will still receive", pt: "Vendas que você ainda vai receber" })}</p>
+            </div>
+          )}
+          {s.payable_cents > 0 && (
+            <p className="flex justify-between gap-3 border-t border-border pt-2 text-sm">
+              <span className="text-muted-foreground">{tr({ en: "Purchases you will still pay", pt: "Compras que você ainda vai pagar" })}</span>
+              <span className="font-ui font-semibold tabular-nums text-expense">{brl(s.payable_cents)}</span>
+            </p>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+const pct = (share: number) => `${Math.round(Math.max(0, share) * 100)}%`;
 
 /** "Outubro de 2026": only the first letter capitalised, so "de" stays lower case. */
 function monthName(period: string) {
@@ -92,7 +241,7 @@ const KINDS = [
 type Kind = (typeof KINDS)[number];
 type Lines = MonthStatement["expenses_by_category"];
 
-function Statement({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) {
+function Statement({ s }: { s: MonthStatement }) {
   const linesOf = (k: Kind): Lines => s.expenses_by_category.filter((e) => (k.categories as readonly (string | null)[]).includes(e.category)
     // A category this screen does not know yet still counts, under "Outros".
     || (k.id === "other" && !KINDS.some((o) => (o.categories as readonly (string | null)[]).includes(e.category))));
@@ -102,12 +251,6 @@ function Statement({ s, refreshing }: { s: MonthStatement; refreshing: boolean }
 
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span>{monthName(s.period)}</span>
-        {!s.complete && <span>· {tr({ en: "so far", pt: "até hoje" })}</span>}
-        · {s.days_kept === 1 ? tr({ en: "1 day recorded", pt: "1 dia registrado" }) : tr({ en: `${s.days_kept} days recorded`, pt: `${s.days_kept} dias registrados` })}
-        {refreshing && <Loader2 size={14} className="animate-spin" aria-label={tr({ en: "Updating", pt: "Atualizando" })} />}
-      </p>
 
       {empty ? (
         <p className="py-4 text-sm text-muted-foreground">{tr({ en: "No sales or expenses this month.", pt: "Nenhuma venda ou gasto neste mês." })}</p>
@@ -137,25 +280,8 @@ function Statement({ s, refreshing }: { s: MonthStatement; refreshing: boolean }
             ))}
 
             <dl className="space-y-1 pt-2">
-              <Line total label={tr({ en: "Left before your salary", pt: "Sobrou antes do seu salário" })} cents={s.result_cents} />
-              {s.salary_cents !== null && (
-                <>
-                  <Line minus tone="expense" label={tr({ en: "Your salary for the month", pt: "Seu salário do mês" })} cents={s.salary_cents} />
-                  <div className="flex items-baseline justify-between gap-3 border-t-2 border-foreground/20 pt-2">
-                    <dt className="font-semibold">{profitLabel(s.profit_cents ?? 0)}</dt>
-                    <dd><ProfitValue cents={s.profit_cents ?? 0} className="font-heading text-xl font-semibold" /></dd>
-                  </div>
-                </>
-              )}
+              <Line total label={tr({ en: "Result before your pay", pt: "Resultado antes da retirada" })} cents={s.result_cents} />
             </dl>
-            {s.salary_cents === null && (
-              <p className="pt-1 text-xs text-muted-foreground">
-                {tr({
-                  en: "This is not profit yet: your salary is still missing. Enter your monthly salary on Today to see the profit.",
-                  pt: "Isso ainda não é lucro: falta tirar o seu salário. Coloque o seu salário mensal na tela Hoje para ver o lucro.",
-                })}
-              </p>
-            )}
           </div>
         </>
       )}
@@ -169,15 +295,10 @@ function Statement({ s, refreshing }: { s: MonthStatement; refreshing: boolean }
             <>
               <dl><Line plain label={tr({ en: "Taken home (not a cost)", pt: "Retirada para casa (não é gasto)" })} cents={s.taken_home_cents} /></dl>
               <p className="pb-1 text-xs">
-                {s.salary_cents !== null
-                  ? tr({
-                    en: "Money you took from the business for yourself. It is not added to the expenses: what you need to live on is your salary, above.",
-                    pt: "Dinheiro que você tirou do negócio para você. Não entra nos gastos: o que você precisa para viver já está no seu salário, lá em cima.",
-                  })
-                  : tr({
-                    en: "Money you took from the business for yourself. It is not added to the expenses: what you need to live on is counted by your monthly salary.",
-                    pt: "Dinheiro que você tirou do negócio para você. Não entra nos gastos: o que você precisa para viver entra pelo seu salário mensal.",
-                  })}
+                {tr({
+                  en: "Money you took from the business for yourself. It is not an expense of the business.",
+                  pt: "Dinheiro que você tirou do negócio para você. Não é um gasto do negócio.",
+                })}
               </p>
             </>
           )}
@@ -200,8 +321,8 @@ const per100 = (part: number, whole: number) => String(Math.round((part / whole)
 
 /**
  * The month in one sentence, before the lines: sold, spent, and what was left,
- * each amount in the colour its line wears below -- sales blue, expenses and
- * her salary orange, a profit green and a loss red -- and in bold, so the
+ * each amount in the colour its line wears below -- sales blue, expenses
+ * terracotta, what was left green and a shortfall red -- and in bold, so the
  * colour is never the only thing that marks it.
  */
 function inShort(s: MonthStatement): ReactNode {
@@ -209,22 +330,10 @@ function inShort(s: MonthStatement): ReactNode {
   const spent = <b className="text-expense">{brl(s.expenses_cents)}</b>;
   const good = (cents: number) => <b className="text-positive">{brl(cents)}</b>;
   const bad = (cents: number) => <b className="text-alert">{brl(cents)}</b>;
-  if (s.profit_cents !== null && s.salary_cents !== null) {
-    const salary = <b className="text-expense">{brl(s.salary_cents)}</b>;
-    return s.profit_cents >= 0
-      ? tr({
-        en: <>You sold {sold} and spent {spent} on the business. After your salary of {salary}, {good(s.profit_cents)} was left as profit.</>,
-        pt: <>Você vendeu {sold} e gastou {spent} no negócio. Depois do seu salário de {salary}, sobrou {good(s.profit_cents)} de lucro.</>,
-      })
-      : tr({
-        en: <>You sold {sold} and spent {spent} on the business. With your salary of {salary}, {bad(-s.profit_cents)} was missing: a loss.</>,
-        pt: <>Você vendeu {sold} e gastou {spent} no negócio. Com o seu salário de {salary}, faltaram {bad(-s.profit_cents)}: um prejuízo.</>,
-      });
-  }
   return s.result_cents >= 0
     ? tr({
-      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your salary.</>,
-      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes do seu salário.</>,
+      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your pay.</>,
+      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes da sua retirada.</>,
     })
     : tr({
       en: <>You sold {sold} and spent {spent} on the business: the expenses were {bad(-s.result_cents)} more than the sales.</>,

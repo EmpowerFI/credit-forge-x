@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ClipboardCheck, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Banknote, ChevronDown, CircleCheck, ClipboardCheck, CreditCard, Loader2, NotebookPen, Pencil, Plus, QrCode, Ticket, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CampaignRewardCard, OpenCampaigns, RewardCard } from "./Campaigns";
+import { RewardCard } from "./Campaigns";
 import { AiNotice } from "./BusinessWeek";
 import { ImpactAsk } from "./ImpactChoice";
 import { InstallInvite } from "./Install";
-import { MonthCard, ProfitValue } from "./Month";
+import { MonthCard } from "./Month";
+import { ChallengeCard } from "./Journey";
+import { Card, Money } from "./ui";
 import { LatestReading } from "./Reading";
-import { RewardsWallet } from "./Wallet";
-import { WeekProgress } from "./Week";
 import { tr } from "../i18n";
 import { DayNotes } from "./DayNotes";
 import {
-  addDays, type AfterRecord, isoWeekday, brl, cachedToday, dayMoney, MONTH_KEY, openDaysOf, payShare, profitLabel, progressIcon, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
+  addDays, type AfterRecord, isoWeekday, longDay, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
   type GoalAfter, type HistoryEntry, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
 } from "./diary";
 
@@ -40,7 +40,7 @@ const blank = (kind: "sale" | "expense"): LineDraft => ({
 });
 
 const selectClass =
-  "h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "h-12 w-full rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 const MAX_LINES = 20;
 
@@ -88,10 +88,11 @@ const toDraft = (l: Line): LineDraft => ({
 });
 
 /**
- * The day: she notes each sale or expense one at a time -- the form empties
- * after each, so the screen never fills with cards -- and they wait on this
- * phone. "Registrar o dia" shows the list; she changes or removes what she
- * needs and confirms, and only then is the day recorded.
+ * The day, after the design review of December 2026: recording comes first.
+ * Each sale or expense is saved the moment she taps Save, and shows at once
+ * below the form, where she can take it back. A day without activity is one
+ * tap and a choice. Lines noted by an older version of the diary on this
+ * phone, and not yet recorded, still wait for "Revisar e registrar".
  */
 export default function Today() {
   const queryClient = useQueryClient();
@@ -112,6 +113,7 @@ export default function Today() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AfterRecord | null>(null);
+  const [quietAsk, setQuietAsk] = useState(false);
   const started = useRef(Date.now());
   const seconds = () => Math.min(3600, Math.round((Date.now() - started.current) / 1000));
 
@@ -126,7 +128,6 @@ export default function Today() {
   }, [params, setParams]);
 
   const week = useQuery({ queryKey: ["diary", "history", 7], queryFn: () => diary.history(7) });
-  const month = useQuery({ queryKey: MONTH_KEY, queryFn: diary.month });
   const keptDay = week.data?.find((d) => d.day === day);
 
   const keep = (list: Noted[]) => {
@@ -137,12 +138,15 @@ export default function Today() {
     setDay(d);
     setNoted(loadPending(d));
     setMode("ask");
+    setQuietAsk(false);
     setError(null);
+    window.scrollTo({ top: 0 });
   };
 
   const restart = () => {
     setMode("ask");
     setResult(null);
+    setQuietAsk(false);
     setError(null);
     started.current = Date.now();
   };
@@ -163,13 +167,17 @@ export default function Today() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [home]);
 
-  const finish = async (out: AfterRecord) => {
-    setResult(out);
-    setMode("done");
+  const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["diary", "history"] });
     await queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
     // A Sunday's third day can make the week due a reading: ask again.
     await queryClient.invalidateQueries({ queryKey: ["diary", "reading-check"] });
+  };
+
+  const finish = async (out: AfterRecord) => {
+    setResult(out);
+    setMode("done");
+    await refresh();
   };
 
   const recordQuiet = async (reason: "closed" | "no_sales") => {
@@ -182,6 +190,13 @@ export default function Today() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /** One line, saved at once. What the day earned (a reward, the week's goal) waits for "Concluir". */
+  const saveLine = async (line: Line) => {
+    const out = await diary.record({ requestId: newRequestId(), day, lines: [line], seconds: seconds() });
+    setResult((prev) => mergeNews(prev, out));
+    await refresh();
   };
 
   const recordNoted = async () => {
@@ -200,166 +215,199 @@ export default function Today() {
     }
   };
 
+  /** Leaving the form: what the saves earned, if anything, gets its moment; otherwise straight back to the day. */
+  const closeEntry = () => {
+    if (result && hasNews(result)) {
+      setMode("done");
+      window.scrollTo({ top: 0 });
+    } else restart();
+  };
+
   if (mode === "done" && result) return <Done result={result} today={today} onMore={restart} />;
 
   const openDays = openDaysOf(me.data);
-  const need = month.data?.monthly_need_cents ?? null;
-  const todayKept = week.data?.some((d) => d.day === today);
-  const money = dayMoney(keptDay, payShare(need, day, openDays));
+  const money = dayMoney(keptDay, 0);
   const isToday = day === today;
   const liveEntries = keptDay?.entries.filter((e) => !e.voided) ?? [];
   const recorded = liveEntries.length > 0;
+  const quietKept = !recorded && Boolean(keptDay?.no_activity);
   // A day her business does not open asks for nothing; she may still note a sale.
-  const restDay = !openDays.includes(isoWeekday(day)) && !recorded && noted.length === 0;
+  const restDay = !openDays.includes(isoWeekday(day)) && !recorded && !quietKept && noted.length === 0;
+  const locale = tr({ en: "en-GB", pt: "pt-BR" });
+  const name = me.data?.name?.trim().split(/\s+/)[0];
 
-  return (
-    <div className="space-y-4">
-      <div data-tour="day" role="group" aria-label={tr({ en: "Which day", pt: "Qual dia" })} className="grid grid-cols-2 gap-1 rounded-lg bg-secondary p-1">
-        {[today, addDays(today, -1)].map((d) => (
-          <button key={d} type="button" aria-pressed={d === day} disabled={busy} onClick={() => pickDay(d)}
-            className={`min-h-10 rounded-md px-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              d === day ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}>
-            {d === today ? `${tr({ en: "Today", pt: "Hoje" })} · ${shortDay(d)}` : tr({ en: "Yesterday", pt: "Ontem" })}
-          </button>
-        ))}
-      </div>
+  if (mode === "entry") {
+    return (
+      <Entry day={day} today={today} entries={liveEntries} onSave={saveLine} onDone={closeEntry} />
+    );
+  }
 
-      <h1 className="font-heading text-2xl font-semibold leading-tight">
-        {restDay
-          ? tr({ en: "A day off", pt: "Dia de descanso" })
-          : isToday ? tr({ en: "How did today go?", pt: "Como foi hoje?" }) : tr({ en: "How did yesterday go?", pt: "Como foi ontem?" })}
-      </h1>
-      {mode === "ask" && restDay && (
-        <p className="text-sm text-muted-foreground">
-          {isToday
-            ? tr({ en: "Your business does not open today. Nothing to record.", pt: "O seu negócio não abre hoje. Não precisa registrar nada." })
-            : tr({ en: "Your business did not open yesterday. Nothing to record.", pt: "O seu negócio não abriu ontem. Não precisa registrar nada." })}
-        </p>
-      )}
-
-      {mode === "ask" && me.data && <ImpactAsk profile={me.data} />}
-      {mode === "ask" && me.data && <AiNotice profile={me.data} />}
-      {mode === "ask" && (
-        <div data-tour="add" className="space-y-2">
-          {noted.length > 0 ? (
-            <>
-              <BigAction primary icon={ClipboardCheck} onClick={() => setMode("review")}
-                title={tr({ en: "Review and save the day", pt: "Revisar e registrar o dia" })}
-                hint={noted.length === 1 ? tr({ en: "1 item noted", pt: "1 item anotado" }) : tr({ en: `${noted.length} items noted`, pt: `${noted.length} itens anotados` })} />
-              <BigAction icon={Plus} onClick={() => setMode("entry")}
-                title={tr({ en: "Note another one", pt: "Anotar mais um" })} />
-            </>
-          ) : recorded ? (
-            <BigAction primary icon={Plus} onClick={() => setMode("entry")}
-              title={tr({ en: "Add more", pt: "Incluir mais" })} />
-          ) : (
-            <BigAction primary={!restDay} icon={Plus} onClick={() => setMode("entry")}
-              title={tr({ en: "I sold or spent", pt: "Vendi ou gastei" })} />
-          )}
-        </div>
-      )}
-      {mode === "ask" && <MonthCard openDays={openDays} todayKept={Boolean(todayKept)} />}
-      {mode === "ask" && !recorded && !restDay && (
-        <div data-tour="quiet" className="space-y-2">
-          <p className="text-sm text-muted-foreground">{tr({ en: "No activity?", pt: "Não teve movimento?" })}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" className="h-11" disabled={busy} onClick={() => void recordQuiet("no_sales")}>
-              {tr({ en: "Open, no sales", pt: "Abri e não vendi" })}
-            </Button>
-            <Button variant="outline" className="h-11" disabled={busy} onClick={() => void recordQuiet("closed")}>
-              {tr({ en: "Did not open", pt: "Não abri" })}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {mode === "ask" && (
-        <section data-tour="summary" className="space-y-2 border-t border-border pt-4" aria-labelledby="day-summary">
-          <h2 id="day-summary" className="font-heading text-lg font-semibold">
-            {isToday ? tr({ en: "Today so far", pt: "Resumo de hoje" }) : tr({ en: "Yesterday", pt: "Resumo de ontem" })}
-          </h2>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg border border-border bg-card px-3 py-2">
-              <p className="text-sm font-medium text-sales">{tr({ en: "Sales", pt: "Vendas" })}</p>
-              <p className="font-heading text-lg font-semibold tabular-nums text-sales">{brl(money.sales)}</p>
-            </div>
-            <div className="rounded-lg border border-border bg-card px-3 py-2">
-              <p className="text-sm font-medium text-expense">{tr({ en: "Expenses", pt: "Gastos" })}</p>
-              <p className="font-heading text-lg font-semibold tabular-nums text-expense">{brl(money.expenses)}</p>
-            </div>
-            <div className="col-span-2 empty:hidden"><DayNotes day={keptDay} /></div>
-            {need !== null && (
-              <div className="col-span-2 space-y-1.5 rounded-lg border border-border bg-card px-3 py-2">
-                {money.pay > 0 && (
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="text-muted-foreground">
-                      <span aria-hidden="true">− </span>{tr({ en: "Your salary for the day", pt: "Seu salário do dia" })}
-                    </span>
-                    <span className="tabular-nums">{brl(money.pay)}</span>
-                  </div>
-                )}
-                <div className={`flex items-baseline justify-between gap-3 ${money.pay > 0 ? "border-t border-border pt-1.5" : ""}`}>
-                  <p className="font-semibold">{tr({ en: `${profitLabel(money.profit)} of the day`, pt: `${profitLabel(money.profit)} do dia` })}</p>
-                  <ProfitValue cents={money.profit} className="font-heading text-lg font-semibold" />
-                </div>
-              </div>
-            )}
-          </div>
-          {money.takenHome > 0 && (
-            <p className="text-sm text-muted-foreground">
-              {tr({ en: `Taken home: ${brl(money.takenHome)}`, pt: `Retirada para casa: ${brl(money.takenHome)}` })}
-            </p>
-          )}
-          {!recorded && keptDay?.no_activity && (
-            <p className="text-sm text-muted-foreground">{tr({ en: "Recorded: no activity.", pt: "Registrado: sem movimento." })}</p>
-          )}
-          {recorded && <Recorded key={day} day={day} entries={liveEntries} />}
-        </section>
-      )}
-      {mode === "ask" && me.data && <WeekProgress icon={progressIcon(me.data.progress_emoji)} openDays={openDaysOf(me.data)} today={today} days={week.data ?? []} />}
-      {mode === "ask" && <LatestReading today={today} />}
-      {mode === "ask" && me.data && <OpenCampaigns profile={me.data} />}
-      {/* The campaign reward and the wallet sit last, below the day's summary they used to push down. */}
-      {mode === "ask" && me.data && <CampaignRewardCard profile={me.data} />}
-      {mode === "ask" && <RewardsWallet />}
-
-      {mode === "entry" && (
-        <Entry day={day} count={noted.length}
-          onAdd={(l) => keep([...noted, { ...l, key: crypto.randomUUID() }])}
-          onReview={() => { setError(null); setMode("review"); }}
-          onBack={() => { setError(null); setMode("ask"); }} />
-      )}
-
-      {mode === "review" && (
+  if (mode === "review") {
+    return (
+      <div className="space-y-4">
         <Review day={day} today={today} noted={noted} busy={busy} onChange={keep}
           onMore={() => { setError(null); setMode("entry"); }}
           onConfirm={() => void recordNoted()} />
-      )}
+        <Button variant="ghost" className="h-12 w-full" onClick={() => setMode("ask")}>{tr({ en: "Back", pt: "Voltar" })}</Button>
+        {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+      </div>
+    );
+  }
 
-      {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
-      {busy && mode === "ask" && <Loader2 className="mx-auto animate-spin text-muted-foreground" aria-label={tr({ en: "Working", pt: "Processando" })} />}
+  return (
+    <div className="space-y-4">
+      <header className="space-y-0.5 pt-1">
+        <p className="text-sm text-muted-foreground">{longDay(today, locale)}</p>
+        <h1 className="font-heading text-3xl font-semibold leading-tight">
+          {name ? tr({ en: `Hello, ${name}!`, pt: `Olá, ${name}!` }) : tr({ en: "Hello!", pt: "Olá!" })}
+        </h1>
+        <p className="text-base">{tr({ en: "Shall we organise your day?", pt: "Vamos organizar seu dia?" })}</p>
+      </header>
+
+      {me.data && <ImpactAsk profile={me.data} />}
+      {me.data && <AiNotice profile={me.data} />}
+
+      <Card tour="add" labelledBy="record-title" className={isToday ? "" : "border-2 border-gold/50"}>
+        <h2 id="record-title" className="font-heading text-lg font-semibold">
+          {isToday
+            ? tr({ en: "Today's record", pt: "Seu registro de hoje" })
+            : tr({ en: `Yesterday's record · ${shortDay(day)}`, pt: `Seu registro de ontem · ${shortDay(day)}` })}
+        </h2>
+        {restDay && (
+          <p className="text-sm text-muted-foreground">
+            {isToday
+              ? tr({ en: "Your business does not open today. Nothing to record.", pt: "O seu negócio não abre hoje. Não precisa registrar nada." })
+              : tr({ en: "Your business did not open yesterday. Nothing to record.", pt: "O seu negócio não abriu ontem. Não precisa registrar nada." })}
+          </p>
+        )}
+        {noted.length > 0 && (
+          <BigAction icon={ClipboardCheck} onClick={() => setMode("review")}
+            title={tr({ en: "Review and save the day", pt: "Revisar e registrar o dia" })}
+            hint={noted.length === 1
+              ? tr({ en: "1 item noted on this phone", pt: "1 item anotado neste celular" })
+              : tr({ en: `${noted.length} items noted on this phone`, pt: `${noted.length} itens anotados neste celular` })} />
+        )}
+        <Button className="h-12 w-full text-base" variant={restDay ? "outline" : "default"} onClick={() => { setError(null); setMode("entry"); }}>
+          <Plus aria-hidden="true" />
+          {recorded ? tr({ en: "Note more", pt: "Anotar mais" }) : tr({ en: "Note a sale or expense", pt: "Anotar venda ou gasto" })}
+        </Button>
+        {!recorded && !quietKept && !restDay && (
+          quietAsk ? (
+            <div data-tour="quiet" role="group" aria-labelledby="quiet-title" className="space-y-2 rounded-lg bg-secondary p-3">
+              <p id="quiet-title" className="text-sm font-medium">{isToday ? tr({ en: "What happened today?", pt: "O que aconteceu hoje?" }) : tr({ en: "What happened yesterday?", pt: "O que aconteceu ontem?" })}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" className="h-12 bg-card" disabled={busy} onClick={() => void recordQuiet("no_sales")}>
+                  {tr({ en: "Open, no sales", pt: "Abri e não vendi" })}
+                </Button>
+                <Button variant="outline" className="h-12 bg-card" disabled={busy} onClick={() => void recordQuiet("closed")}>
+                  {tr({ en: "Did not open", pt: "Não abri" })}
+                </Button>
+              </div>
+              <Button variant="ghost" className="h-10 w-full" disabled={busy} onClick={() => setQuietAsk(false)}>{tr({ en: "Cancel", pt: "Cancelar" })}</Button>
+            </div>
+          ) : (
+            <Button data-tour="quiet" variant="outline" className="h-12 w-full text-base" disabled={busy} onClick={() => setQuietAsk(true)}>
+              {tr({ en: "No activity", pt: "Não tive movimento" })}
+            </Button>
+          )
+        )}
+        <button type="button" data-tour="day" onClick={() => pickDay(isToday ? addDays(today, -1) : today)}
+          className="mx-auto flex min-h-10 items-center text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {isToday ? tr({ en: "Record yesterday", pt: "Registrar ontem" }) : tr({ en: "Back to today", pt: "Voltar para hoje" })}
+        </button>
+        {busy && <Loader2 className="mx-auto animate-spin text-muted-foreground" aria-label={tr({ en: "Working", pt: "Processando" })} />}
+        {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+      </Card>
+
+      <Card tour="summary" labelledBy="day-summary">
+        <h2 id="day-summary" className="font-heading text-lg font-semibold">
+          {isToday ? tr({ en: "Today in your business", pt: "Hoje no seu negócio" }) : tr({ en: "Yesterday in your business", pt: "Ontem no seu negócio" })}
+        </h2>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <p className="text-sm text-muted-foreground">{tr({ en: "Sales", pt: "Vendas" })}</p>
+            <Money cents={money.sales} tone="sales" />
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">{tr({ en: "Expenses", pt: "Gastos" })}</p>
+            <Money cents={money.expenses} tone="expense" />
+          </div>
+        </div>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          {recorded || quietKept ? <CircleCheck size={16} className="shrink-0 text-positive" aria-hidden="true" /> : null}
+          {quietKept
+            ? keptDay?.quiet_reason === "closed"
+              ? tr({ en: "Recorded: did not open.", pt: "Registrado: não abriu." })
+              : keptDay?.quiet_reason === "no_sales"
+                ? tr({ en: "Recorded: open, no sales.", pt: "Registrado: abriu e não vendeu." })
+                : tr({ en: "Recorded: no activity.", pt: "Registrado: sem movimento." })
+            : recorded
+              ? liveEntries.length === 1
+                ? tr({ en: "Day recorded · 1 item", pt: "Dia registrado · 1 lançamento" })
+                : tr({ en: `Day recorded · ${liveEntries.length} items`, pt: `Dia registrado · ${liveEntries.length} lançamentos` })
+              : restDay
+                ? tr({ en: "Day off.", pt: "Dia de descanso." })
+                : isToday
+                  ? tr({ en: "Waiting for today's record", pt: "Aguardando seu registro de hoje" })
+                  : tr({ en: "Waiting for yesterday's record", pt: "Aguardando o registro de ontem" })}
+        </p>
+        {money.takenHome > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {tr({ en: `Taken home: ${brl(money.takenHome)}`, pt: `Retirada para casa: ${brl(money.takenHome)}` })}
+          </p>
+        )}
+        <div className="empty:hidden"><DayNotes day={keptDay} /></div>
+        {recorded && (
+          <details className="group border-t border-border pt-2">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              {tr({ en: "See or correct the items", pt: "Ver ou corrigir lançamentos" })}
+              <ChevronDown size={18} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="pt-2"><Recorded key={day} day={day} entries={liveEntries} /></div>
+          </details>
+        )}
+      </Card>
+
+      {me.data && <ChallengeCard profile={me.data} today={today} days={week.data ?? []} />}
+      <MonthCard />
+      <LatestReading today={today} />
     </div>
   );
 }
 
-/** The screen's main choices: an icon in a circle and a title; a count, when there is one. */
-function BigAction({ icon: Icon, title, hint, onClick, primary = false }: {
+/** Whether a record brought something worth a moment: a reward, or news of the week's goal. */
+function hasNews(r: AfterRecord) {
+  const g = r.goal;
+  return Boolean(r.progress?.earned.length || (g && (g.ask || g.just_met || g.last_week)));
+}
+
+/** The news of several saves in a row: rewards add up, the goal's latest word wins. */
+function mergeNews(prev: AfterRecord | null, next: AfterRecord): AfterRecord {
+  if (!prev) return next;
+  const earned = [...(prev.progress?.earned ?? []), ...(next.progress?.earned ?? [])];
+  return {
+    ...next,
+    progress: next.progress ? { ...next.progress, earned } : prev.progress,
+    goal: next.goal && (next.goal.ask || next.goal.just_met || next.goal.last_week) ? next.goal : prev.goal ?? next.goal,
+  };
+}
+
+/** A choice with an icon in a circle and a title; a count, when there is one. */
+function BigAction({ icon: Icon, title, hint, onClick }: {
   icon: typeof Plus;
   title: string;
   hint?: string;
   onClick: () => void;
-  primary?: boolean;
 }) {
   return (
     <button type="button" onClick={onClick}
-      className={`flex min-h-14 w-full items-center gap-3 rounded-xl px-4 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
-        primary ? "bg-primary text-primary-foreground hover:bg-primary/90" : "border-2 border-primary bg-card hover:bg-secondary"}`}>
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${primary ? "bg-primary-foreground/15" : "bg-secondary"}`}>
+      className="flex min-h-14 w-full items-center gap-3 rounded-xl border-2 border-gold bg-secondary px-4 py-2 text-left transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card">
         <Icon size={20} aria-hidden="true" />
       </span>
       <span className="min-w-0">
-        <span className="block font-heading text-base font-semibold">{title}</span>
-        {hint && <span className={`block text-sm ${primary ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{hint}</span>}
+        <span className="block text-base font-semibold">{title}</span>
+        {hint && <span className="block text-sm text-muted-foreground">{hint}</span>}
       </span>
     </button>
   );
@@ -398,26 +446,52 @@ function readLine(d: LineDraft, day: string): Line | string {
   };
 }
 
-/** One sale or expense at a time. The same form adds a new line or, with `editing`, changes one. */
-function LineFields({ draft, set, day }: { draft: LineDraft; set: (patch: Partial<LineDraft>) => void; day: string }) {
+const METHOD_ICONS: Record<PaymentMethod, typeof Plus> = {
+  pix: QrCode, cash: Banknote, debit_card: CreditCard, credit_card: CreditCard, voucher: Ticket, fiado: NotebookPen,
+};
+
+/** "3x de aproximadamente R$ 80,00", while the amount reads as one. */
+function instalmentHint(d: LineDraft): string | null {
+  const cents = parseReais(d.amount);
+  if (!d.later || d.installments < 2 || cents === null) return null;
+  const each = brl(Math.round(cents / d.installments));
+  return tr({ en: `${d.installments}x of about ${each}`, pt: `${d.installments}x de aproximadamente ${each}` });
+}
+
+/**
+ * One sale or expense: kind, amount, what for (an expense), how it was paid,
+ * and whether it is paid later. The same fields add a line or, while she
+ * corrects one, change it.
+ */
+function LineFields({ draft, set, day, autoFocus = false }: {
+  draft: LineDraft; set: (patch: Partial<LineDraft>) => void; day: string; autoFocus?: boolean;
+}) {
+  const sale = draft.kind === "sale";
+  const hint = instalmentHint(draft);
   return (
     <>
-      <div role="group" aria-label={tr({ en: "Sale or expense", pt: "Venda ou gasto" })} className="grid grid-cols-2 gap-2">
+      <div role="group" aria-label={tr({ en: "Sale or expense", pt: "Venda ou gasto" })} className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
         {(["sale", "expense"] as const).map((k) => (
-          <Button key={k} type="button" variant={draft.kind === k ? "default" : "outline"} className="h-11 text-base" aria-pressed={draft.kind === k}
-            onClick={() => set({ kind: k, category: k === "sale" ? "" : draft.category, installments: 1 })}>
-            {k === "sale" ? tr({ en: "💰 Sale", pt: "💰 Venda" }) : tr({ en: "💸 Expense", pt: "💸 Gasto" })}
-          </Button>
+          <button key={k} type="button" aria-pressed={draft.kind === k}
+            onClick={() => set({ kind: k, category: k === "sale" ? "" : draft.category, installments: 1 })}
+            className={`min-h-11 rounded-lg text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              draft.kind === k ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}>
+            {k === "sale" ? tr({ en: "Sale", pt: "Venda" }) : tr({ en: "Expense", pt: "Gasto" })}
+          </button>
         ))}
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="line-amount">{tr({ en: "Amount (R$)", pt: "Valor (R$)" })}</Label>
-        <Input id="line-amount" inputMode="decimal" autoComplete="off" placeholder="0,00" value={draft.amount}
-          onChange={(e) => set({ amount: e.target.value })} className="h-11 text-base" autoFocus />
+      <div className="rounded-xl border border-border bg-card px-4 py-3 focus-within:ring-2 focus-within:ring-ring">
+        <label htmlFor="line-amount" className="block text-sm text-muted-foreground">{tr({ en: "What was the amount?", pt: "Qual foi o valor?" })}</label>
+        <div className="flex items-baseline gap-2">
+          <span aria-hidden="true" className="font-ui text-2xl font-semibold text-muted-foreground">R$</span>
+          <input id="line-amount" inputMode="decimal" autoComplete="off" placeholder="0,00" value={draft.amount} autoFocus={autoFocus}
+            onChange={(e) => set({ amount: e.target.value })}
+            className="w-full min-w-0 bg-transparent font-ui text-3xl font-semibold tabular-nums outline-none placeholder:text-muted-foreground/60" />
+        </div>
       </div>
-      {draft.kind === "expense" && (
-        <div className="space-y-1">
-          <Label htmlFor="line-cat">{tr({ en: "What for", pt: "Com o quê" })}</Label>
+      {!sale && (
+        <div className="space-y-1.5">
+          <Label htmlFor="line-cat" className="text-base font-normal">{tr({ en: "What did you spend on?", pt: "Com o que você gastou?" })}</Label>
           <select id="line-cat" className={selectClass} value={draft.category}
             onChange={(e) => set({ category: e.target.value as Category })}>
             <option value="">{tr({ en: "Choose", pt: "Escolha" })}</option>
@@ -425,85 +499,165 @@ function LineFields({ draft, set, day }: { draft: LineDraft; set: (patch: Partia
           </select>
         </div>
       )}
-      <div className="space-y-1">
-        <Label htmlFor="line-method">{draft.kind === "sale" ? tr({ en: "Received by", pt: "Recebeu como" }) : tr({ en: "Paid by", pt: "Pagou como" })}</Label>
-        <select id="line-method" className={selectClass} value={draft.method}
-          onChange={(e) => set({ method: e.target.value as PaymentMethod })}>
-          {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-        </select>
-      </div>
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" className="h-5 w-5" checked={draft.later} onChange={(e) => set({ later: e.target.checked })} />
-        {draft.kind === "sale" ? tr({ en: "I will receive it later", pt: "Vou receber depois" }) : tr({ en: "I will pay it later", pt: "Vou pagar depois" })}
+      <fieldset className="space-y-1.5">
+        <legend className="pb-1.5 text-base">{sale ? tr({ en: "How were you paid?", pt: "Como recebeu?" }) : tr({ en: "How did you pay?", pt: "Como pagou?" })}</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {PAYMENT_METHODS.map((m) => {
+            const Icon = METHOD_ICONS[m.id];
+            const on = draft.method === m.id;
+            return (
+              <button key={m.id} type="button" aria-pressed={on} onClick={() => set({ method: m.id })}
+                className={`flex min-h-12 items-center gap-2.5 rounded-xl border px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  on ? "border-2 border-gold bg-gold/10 font-semibold" : "border-border bg-card"}`}>
+                <Icon size={20} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 leading-tight">{m.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+      <label className="flex min-h-12 items-center gap-3 text-base">
+        <input type="checkbox" className="h-5 w-5 accent-primary" checked={draft.later} onChange={(e) => set({ later: e.target.checked })} />
+        {sale ? tr({ en: "I will receive it later", pt: "Vou receber depois" }) : tr({ en: "I will pay it later", pt: "Vou pagar depois" })}
       </label>
       {draft.later && (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="line-due">{draft.kind === "sale"
-                ? draft.installments > 1 ? tr({ en: "First receipt", pt: "1º recebimento" }) : tr({ en: "Receive on", pt: "Recebe em" })
-                : tr({ en: "First payment", pt: "1º pagamento" })}</Label>
-            <Input id="line-due" type="date" min={addDays(day, 1)} value={draft.due}
-              onChange={(e) => set({ due: e.target.value })} className="h-11" />
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="line-due">{sale
+                  ? draft.installments > 1 ? tr({ en: "First receipt", pt: "Primeiro recebimento" }) : tr({ en: "Receive on", pt: "Recebe em" })
+                  : tr({ en: "First payment", pt: "Primeiro pagamento" })}</Label>
+              <Input id="line-due" type="date" min={addDays(day, 1)} value={draft.due}
+                onChange={(e) => set({ due: e.target.value })} className="h-12" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="line-inst">{tr({ en: "Instalments", pt: "Parcelas" })}</Label>
+              <select id="line-inst" className={selectClass} value={draft.installments}
+                onChange={(e) => set({ installments: Number(e.target.value) })}>
+                {Array.from({ length: 12 }, (_, n) => <option key={n + 1} value={n + 1}>{n + 1}x</option>)}
+              </select>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="line-inst">{tr({ en: "Instalments", pt: "Parcelas" })}</Label>
-            <select id="line-inst" className={selectClass} value={draft.installments}
-              onChange={(e) => set({ installments: Number(e.target.value) })}>
-              {Array.from({ length: 12 }, (_, n) => <option key={n + 1} value={n + 1}>{n + 1}x</option>)}
-            </select>
-          </div>
+          {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
         </div>
       )}
     </>
   );
 }
 
-/** Noting: the form empties after each line; only a count says how many are waiting. */
-function Entry({ day, count, onAdd, onReview, onBack }: {
+/**
+ * "Anotar movimentação": one line at a time, saved the moment she taps Save.
+ * The form empties for the next one, ready with the same kind and the same
+ * way of paying; what the day already has shows below, each line removable.
+ */
+function Entry({ day, today, entries, onSave, onDone }: {
   day: string;
-  count: number;
-  onAdd: (l: Line) => void;
-  onReview: () => void;
-  onBack: () => void;
+  today: string;
+  entries: HistoryEntry[];
+  onSave: (l: Line) => Promise<void>;
+  onDone: () => void;
 }) {
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState<LineDraft>(blank("sale"));
   const [problem, setProblem] = useState<string | null>(null);
-  const [added, setAdded] = useState<string | null>(null);
-  const full = count >= MAX_LINES;
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const sale = draft.kind === "sale";
 
-  const add = () => {
+  const save = async () => {
     const line = readLine(draft, day);
     if (typeof line === "string") return setProblem(line);
-    onAdd(line);
+    setBusy(true);
     setProblem(null);
-    setAdded(line.kind === "sale"
-      ? tr({ en: `Sale of ${brl(line.amount_cents)} noted ✅`, pt: `Venda de ${brl(line.amount_cents)} anotada ✅` })
-      : tr({ en: `Expense of ${brl(line.amount_cents)} noted ✅`, pt: `Gasto de ${brl(line.amount_cents)} anotado ✅` }));
-    // Ready for the next one, of the same kind and paid the same way.
-    setDraft({ ...blank(draft.kind), method: draft.method });
+    try {
+      await onSave(line);
+      setSaved(true);
+      // Ready for the next one, of the same kind and paid the same way.
+      setDraft({ ...blank(draft.kind), method: draft.method });
+    } catch (e) {
+      setProblem(diaryErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (id: string) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await diary.voidEntry(id);
+      await queryClient.invalidateQueries({ queryKey: ["diary", "history"] });
+      setRemoving(null);
+    } catch (e) {
+      setProblem(diaryErrorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <form className="space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); add(); }}>
-      <LineFields draft={draft} day={day} set={(patch) => { setAdded(null); setDraft((d) => ({ ...d, ...patch })); }} />
-      {problem && <p role="alert" className="text-sm font-medium text-destructive">{problem}</p>}
-      <Button type="submit" variant="outline" className="h-11 w-full text-base" disabled={full}>
-        {tr({ en: "Add", pt: "Adicionar" })}
-      </Button>
-      <p role="status" aria-live="polite" className="min-h-5 text-center text-sm">
-        {added && <span className="block">{added}</span>}
-        {count > 0 && (
-          <span className="text-muted-foreground">
-            {count === 1 ? tr({ en: "1 item noted", pt: "1 item anotado" }) : tr({ en: `${count} items noted`, pt: `${count} itens anotados` })}
-          </span>
+    <div className="space-y-4">
+      <form className="space-y-4 rounded-2xl border border-border bg-background p-4" noValidate aria-labelledby="entry-title"
+        onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div className="flex items-baseline justify-between gap-3">
+          <h1 id="entry-title" className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "Note a movement", pt: "Anotar movimentação" })}</h1>
+          <span className="shrink-0 text-sm text-muted-foreground">{day === today ? tr({ en: "Today", pt: "Hoje" }) : tr({ en: "Yesterday", pt: "Ontem" })}</span>
+        </div>
+        <LineFields draft={draft} day={day} autoFocus set={(patch) => { setSaved(false); setDraft((d) => ({ ...d, ...patch })); }} />
+        {problem && <p role="alert" className="text-sm font-medium text-destructive">{problem}</p>}
+        <Button type="submit" className="h-12 w-full text-base" disabled={busy || !draft.amount.trim()}>
+          {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {sale ? tr({ en: "Save sale", pt: "Salvar venda" }) : tr({ en: "Save expense", pt: "Salvar gasto" })}
+        </Button>
+      </form>
+
+      <div aria-live="polite">
+        {entries.length > 0 && (
+          <section className="space-y-2 rounded-xl border border-border bg-card p-4" aria-labelledby="saved-title">
+            <h2 id="saved-title" className={`flex items-center gap-1.5 font-semibold ${saved ? "text-positive" : ""}`}>
+              {saved && <CircleCheck size={18} aria-hidden="true" />}
+              {saved ? tr({ en: "Saved!", pt: "Movimentação salva!" }) : tr({ en: "Already in this day", pt: "Já registrado neste dia" })}
+            </h2>
+            <ul className="divide-y divide-border">
+              {entries.map((e) => (
+                <li key={e.id} className="py-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 text-sm">
+                      {e.kind === "sale" ? tr({ en: "Sale", pt: "Venda" }) : categoryLabel(e.category)}
+                      <span className="text-muted-foreground"> · {methodLabel(e.payment_method)}{e.due_on ? ` · ${tr({ en: "later", pt: "futuro" })}` : ""}</span>
+                    </span>
+                    <span className={`shrink-0 font-ui text-sm font-semibold tabular-nums ${e.kind === "sale" ? "text-sales" : "text-expense"}`}>{brl(e.amount_cents)}</span>
+                    <Button variant="ghost" className="h-11 shrink-0 px-2 text-muted-foreground" disabled={busy}
+                      aria-label={tr({ en: `Delete ${brl(e.amount_cents)}`, pt: `Excluir ${brl(e.amount_cents)}` })}
+                      onClick={() => setRemoving(e.id)}>
+                      {tr({ en: "Delete", pt: "Excluir" })}
+                    </Button>
+                  </div>
+                  {removing === e.id && (
+                    <div className="mt-1 grid grid-cols-2 gap-2 rounded-lg bg-muted p-2" role="group" aria-label={tr({ en: "Delete this item?", pt: "Excluir este lançamento?" })}>
+                      <Button variant="destructive" className="h-11" disabled={busy} onClick={() => void remove(e.id)}>
+                        {tr({ en: "Yes, delete", pt: "Sim, excluir" })}
+                      </Button>
+                      <Button variant="outline" className="h-11" disabled={busy} onClick={() => setRemoving(null)}>{tr({ en: "Keep", pt: "Manter" })}</Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-border pt-2 text-sm text-muted-foreground">
+              {entries.length === 1
+                ? tr({ en: "1 item recorded on this day", pt: "1 lançamento registrado neste dia" })
+                : tr({ en: `${entries.length} items recorded on this day`, pt: `${entries.length} lançamentos registrados neste dia` })}
+            </p>
+          </section>
         )}
-        {full && <span className="block text-muted-foreground">{tr({ en: "That is the most for one day.", pt: "Esse é o máximo para um dia." })}</span>}
-      </p>
-      <Button type="button" className="h-11 w-full text-base" disabled={count === 0} onClick={onReview}>
-        {tr({ en: "Save the day", pt: "Registrar o dia" })}
+      </div>
+
+      <Button type="button" variant={entries.length ? "outline" : "ghost"} className="h-12 w-full text-base" disabled={busy} onClick={onDone}>
+        {entries.length ? tr({ en: "Done", pt: "Concluir" }) : tr({ en: "Back", pt: "Voltar" })}
       </Button>
-      <Button type="button" variant="ghost" className="w-full" onClick={onBack}>{tr({ en: "Back", pt: "Voltar" })}</Button>
-    </form>
+    </div>
   );
 }
 

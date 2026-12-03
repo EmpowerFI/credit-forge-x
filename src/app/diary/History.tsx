@@ -1,24 +1,58 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Undo2 } from "lucide-react";
+import { ChevronDown, Loader2, SlidersHorizontal, Undo2 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
-import { MyRewards } from "./Campaigns";
 import { DayNotes } from "./DayNotes";
-import { ProfitValue } from "./Month";
-import { addDays, brl, cachedToday, categoryLabel, dayMoney, dayName, diary, diaryErrorText, type HistoryEntry, methodLabel, MONTH_KEY, openDaysOf, payShare, PROFILE_KEY, profitLabel } from "./diary";
+import {
+  addDays, brl, cachedToday, categoryLabel, dayMoney, diary, diaryErrorText, type HistoryDay, type HistoryEntry, methodLabel,
+  PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
+} from "./diary";
+import { Money } from "./ui";
 
-/** The last 31 days she kept, newest first. Today's and yesterday's lines can be taken back. */
+type Kind = "all" | "sale" | "expense";
+
+const selectClass =
+  "h-12 w-full rounded-lg border border-input bg-card px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** "Hoje, 2 de dezembro", "Ontem, 1 de dezembro", "30 de novembro". */
+function dayTitle(day: string, today: string): string {
+  const d = new Date(`${day}T12:00:00Z`).toLocaleDateString(tr({ en: "en-GB", pt: "pt-BR" }), {
+    day: "numeric", month: "long", timeZone: "UTC", ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
+  });
+  if (day === today) return tr({ en: `Today, ${d}`, pt: `Hoje, ${d}` });
+  if (day === addDays(today, -1)) return tr({ en: `Yesterday, ${d}`, pt: `Ontem, ${d}` });
+  return d;
+}
+
+const quietText = (d: HistoryDay) =>
+  d.quiet_reason === "closed"
+    ? tr({ en: "Business closed", pt: "Negócio fechado" })
+    : d.quiet_reason === "no_sales"
+      ? tr({ en: "Opened, no sales", pt: "Abriu e não vendeu" })
+      : tr({ en: "No activity", pt: "Sem movimento" });
+
+/**
+ * The days she kept, newest first, each folded to its totals and opened on
+ * a tap to its lines (design review, December 2026). Filters: the period,
+ * sales or expenses, and how they were paid. Today's and yesterday's lines
+ * can be taken back.
+ */
 export default function History() {
   const queryClient = useQueryClient();
   const today = cachedToday(queryClient.getQueriesData({ queryKey: PROFILE_KEY }));
+  const [days, setDays] = useState<7 | 31>(7);
+  const [filtering, setFiltering] = useState(false);
+  const [kind, setKind] = useState<Kind>("all");
+  const [method, setMethod] = useState<PaymentMethod | "all">("all");
+  const [openDay, setOpenDay] = useState<string | null>(null);
   const history = useQuery({ queryKey: ["diary", "history", 31], queryFn: () => diary.history(31) });
-  const me = useQuery({ queryKey: [...PROFILE_KEY, "reminders"], queryFn: diary.profile });
   const [toVoid, setToVoid] = useState<HistoryEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,97 +72,137 @@ export default function History() {
     }
   };
 
-  const kept = history.data ?? [];
-  // Each day carries its share of her salary, as on Hoje, once she has said what she needs.
-  const month = useQuery({ queryKey: MONTH_KEY, queryFn: diary.month });
-  const need = month.data?.monthly_need_cents ?? null;
-  const openDays = openDaysOf(me.data);
+  const from = addDays(today, -(days - 1));
+  const filtered = kind !== "all" || method !== "all";
+  const matches = (e: HistoryEntry) => (kind === "all" || e.kind === kind) && (method === "all" || e.payment_method === method);
+  const kept = (history.data ?? [])
+    .filter((d) => d.day >= from)
+    // With a filter on, a day shows only if one of its lines matches it.
+    .filter((d) => !filtered || d.entries.some((e) => !e.voided && matches(e)));
 
   return (
     <div className="space-y-4">
       <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "History", pt: "Histórico" })}</h1>
-      <p className="text-sm text-muted-foreground">
-        {tr({
-          en: `${kept.length} of the last 31 days recorded.`,
-          pt: `${kept.length} dos últimos 31 dias registrados.`,
-        })}
-      </p>
-      {me.data && <MyRewards profile={me.data} />}
 
-      {history.isLoading && <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)}</div>}
+      <div className="flex items-stretch gap-2">
+        <div role="group" aria-label={tr({ en: "Period", pt: "Período" })} className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
+          {([7, 31] as const).map((n) => (
+            <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
+              className={`min-h-10 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                days === n ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}>
+              {n === 7 ? tr({ en: "Last 7 days", pt: "Últimos 7 dias" }) : tr({ en: "Last 31 days", pt: "Últimos 31 dias" })}
+            </button>
+          ))}
+        </div>
+        <Button variant="outline" className="h-auto min-h-12 gap-1.5 bg-card" aria-expanded={filtering} aria-controls="history-filters"
+          onClick={() => setFiltering(!filtering)}>
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          {tr({ en: "Filters", pt: "Filtros" })}
+          {filtered && <span className="h-2 w-2 rounded-full bg-gold" aria-label={tr({ en: "(on)", pt: "(ativos)" })} />}
+        </Button>
+      </div>
+
+      {filtering && (
+        <div id="history-filters" className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-card p-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="filter-kind">{tr({ en: "Type", pt: "Tipo" })}</Label>
+            <select id="filter-kind" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+              <option value="all">{tr({ en: "All", pt: "Todos" })}</option>
+              <option value="sale">{tr({ en: "Sales", pt: "Vendas" })}</option>
+              <option value="expense">{tr({ en: "Expenses", pt: "Gastos" })}</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="filter-method">{tr({ en: "Payment", pt: "Pagamento" })}</Label>
+            <select id="filter-method" className={selectClass} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod | "all")}>
+              <option value="all">{tr({ en: "All", pt: "Todas" })}</option>
+              {PAYMENT_METHODS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          </div>
+          {filtered && (
+            <Button variant="ghost" className="col-span-2 h-10" onClick={() => { setKind("all"); setMethod("all"); }}>
+              {tr({ en: "Clear filters", pt: "Limpar filtros" })}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {history.isLoading && <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}</div>}
       {history.error && (
-        <div className="space-y-2">
-          <p className="text-sm text-destructive">{diaryErrorText(history.error)}</p>
-          <Button variant="outline" onClick={() => void history.refetch()}>{tr({ en: "Try again", pt: "Tentar de novo" })}</Button>
+        <div role="alert" className="space-y-3 rounded-xl border border-border bg-card p-4 text-sm">
+          <p>{diaryErrorText(history.error)}</p>
+          <Button variant="outline" className="h-12" onClick={() => void history.refetch()}>{tr({ en: "Try again", pt: "Tentar de novo" })}</Button>
         </div>
       )}
       {history.data && kept.length === 0 && (
-        <p className="rounded-md bg-muted p-4 text-sm">
-          {tr({ en: "Nothing recorded yet. Your days will show here.", pt: "Nada registrado ainda. Os seus dias aparecem aqui." })}
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          {filtered
+            ? tr({ en: "No day matches these filters.", pt: "Nenhum dia com esses filtros." })
+            : tr({ en: "Nothing recorded in this period. Your days will show here.", pt: "Nada registrado neste período. Os seus dias aparecem aqui." })}
         </p>
       )}
       {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
 
       <ul className="space-y-3">
         {kept.map((d) => {
+          const money = dayMoney(d, 0);
+          const open = openDay === d.day;
           const correctable = d.day === today || d.day === addDays(today, -1);
-          const money = dayMoney(d, payShare(need, d.day, openDays));
+          const lines = filtered ? d.entries.filter(matches) : d.entries;
+          const panel = `day-${d.day}`;
           return (
-            <li key={d.day} className="rounded-lg border border-border bg-card px-3 py-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="font-semibold capitalize">{dayName(d.day, today)}</h2>
-                {!d.no_activity && (
-                  <span className="text-sm">
-                    {need !== null ? (
-                      <>
-                        <span className="text-muted-foreground">{profitLabel(money.profit).toLowerCase()}</span>{" "}
-                        <ProfitValue cents={money.profit} className="font-semibold [&>svg]:h-4 [&>svg]:w-4" />
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-muted-foreground">{tr({ en: "sold", pt: "vendeu" })}</span> {brl(money.sales)}
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-              {!d.no_activity && (
-                <p className="text-sm text-muted-foreground">
-                  <span className="text-sales">{tr({ en: "sold", pt: "vendeu" })} {brl(money.sales)}</span>
-                  {" · "}
-                  <span className="text-expense">{tr({ en: "spent", pt: "gastou" })} {brl(money.expenses)}</span>
-                  {money.pay > 0 && <>{" · "}{tr({ en: "salary", pt: "salário" })} {brl(money.pay)}</>}
-                  {money.takenHome > 0 && <>{" · "}{tr({ en: "took home", pt: "retirou" })} {brl(money.takenHome)}</>}
-                </p>
-              )}
-              {!d.no_activity && <DayNotes day={d} />}
+            <li key={d.day} className="rounded-xl border border-border bg-card">
               {d.no_activity ? (
-                <p className="text-sm text-muted-foreground">
-                  {d.quiet_reason === "closed"
-                    ? tr({ en: "Did not open.", pt: "Não abriu." })
-                    : d.quiet_reason === "no_sales"
-                      ? tr({ en: "Opened, no sales.", pt: "Abriu e não vendeu." })
-                      : tr({ en: "No activity.", pt: "Sem movimento." })}
-                </p>
+                <div className="px-4 py-3">
+                  <h2 className="font-semibold">{dayTitle(d.day, today)}</h2>
+                  <p className="text-sm text-muted-foreground">{quietText(d)}</p>
+                </div>
               ) : (
-                <ul className="mt-1 space-y-0.5">
-                  {d.entries.map((e) => (
-                    <li key={e.id} className={`flex items-center justify-between gap-2 text-sm ${e.voided ? "text-muted-foreground line-through" : ""}`}>
-                      <span>
-                        {e.kind === "sale" ? "💰" : "💸"} {e.kind === "sale" ? methodLabel(e.payment_method) : categoryLabel(e.category)}
-                        {e.kind === "expense" && <span className="text-muted-foreground"> · {methodLabel(e.payment_method)}</span>}
-                        {": "}{brl(e.amount_cents)}
-                        {e.voided && <span className="sr-only">{tr({ en: " (taken back)", pt: " (desfeito)" })}</span>}
+                <>
+                  <button type="button" aria-expanded={open} aria-controls={panel} onClick={() => setOpenDay(open ? null : d.day)}
+                    className="flex w-full items-start justify-between gap-3 rounded-xl px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block font-semibold">{dayTitle(d.day, today)}</span>
+                      <span className="flex flex-wrap gap-x-6 gap-y-0.5">
+                        <span><span className="sr-only">{tr({ en: "Sales: ", pt: "Vendas: " })}</span><Money cents={money.sales} tone="sales" size="sm" signed={money.sales > 0} className="font-medium" /></span>
+                        <span><span className="sr-only">{tr({ en: "Expenses: ", pt: "Gastos: " })}</span>
+                          <span className="font-ui text-sm font-medium tabular-nums text-expense">− {brl(money.expenses)}</span>
+                        </span>
                       </span>
-                      {correctable && !e.voided && (
-                        <Button variant="ghost" size="sm" className="h-10" onClick={() => setToVoid(e)}
-                          aria-label={tr({ en: "Take this line back", pt: "Desfazer este lançamento" })}>
-                          <Undo2 aria-hidden="true" />
-                        </Button>
+                    </span>
+                    <ChevronDown size={20} className={`mt-0.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+                  </button>
+                  {open && (
+                    <div id={panel} className="space-y-2 border-t border-border px-4 pb-3 pt-2">
+                      <ul className="space-y-1">
+                        {lines.map((e) => (
+                          <li key={e.id} className={`flex items-center justify-between gap-2 text-sm ${e.voided ? "text-muted-foreground line-through" : ""}`}>
+                            <span className="min-w-0">
+                              {e.kind === "sale" ? methodLabel(e.payment_method) : categoryLabel(e.category)}
+                              {e.kind === "expense" && <span className="text-muted-foreground"> · {methodLabel(e.payment_method)}</span>}
+                              {e.voided && <span className="sr-only">{tr({ en: " (taken back)", pt: " (desfeito)" })}</span>}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              <span className={`font-ui font-semibold tabular-nums ${e.voided ? "" : e.kind === "sale" ? "text-sales" : "text-expense"}`}>
+                                {brl(e.amount_cents)}
+                              </span>
+                              {correctable && !e.voided && (
+                                <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setToVoid(e)}
+                                  aria-label={tr({ en: "Take this line back", pt: "Desfazer este lançamento" })}>
+                                  <Undo2 aria-hidden="true" />
+                                </Button>
+                              )}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      {money.takenHome > 0 && (
+                        <p className="text-sm text-muted-foreground">{tr({ en: `Taken home: ${brl(money.takenHome)}`, pt: `Retirada para casa: ${brl(money.takenHome)}` })}</p>
                       )}
-                    </li>
-                  ))}
-                </ul>
+                      <DayNotes day={d} />
+                    </div>
+                  )}
+                </>
               )}
             </li>
           );

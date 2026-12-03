@@ -46,6 +46,13 @@ const readings = (pt) => [{ week_start: "2026-10-26", source: "model", days_kept
       tip: "Most sales came in by Pix. Well done! This week, before buying ingredients, see which sweets sold most and buy for those first.",
       action: "This week, before buying ingredients, see which sweets sold most and buy for those first.",
       limits: "The figures come from your notes." } }];
+// In a sponsor's campaign that pays a reward, for the Challenges shot.
+const inCampaign = { ...profile, campaign: { name: "Desafio 30 dias · Novembro", sponsor_name: "Café Aurora", is_default: false, until: "2026-11-30" } };
+const campaignReward = { campaign: "Desafio 30 dias · Novembro", reward_cents: 150, reward_currency: "USD", reward_brl_approx_cents: 750,
+  until: "2026-11-30", open_days: 25, kept: 12, completed: false, paid_at: null };
+// Today with two items already saved, for the "saved at once" shot.
+const withToday = [{ day: TODAY, no_activity: false, quiet_reason: null,
+  entries: [entry("t1", "sale", 4_500, "pix"), entry("t2", "expense", 3_800, "cash", "stock")] }, ...history];
 const pending = [
   { key: "1", kind: "sale", amount_cents: 4_500, payment_method: "pix" },
   { key: "2", kind: "sale", amount_cents: 12_000, payment_method: "credit_card", due_on: "2026-12-04", installments: 3 },
@@ -60,7 +67,7 @@ const sponsors = [
 
 const browser = await chromium.launch();
 
-async function open(locale, path, { withPending = false } = {}) {
+async function open(locale, path, { withPending = false, campaign = false, today = false } = {}) {
   const pt = locale.startsWith("pt");
   const ctx = await browser.newContext({ viewport: { width: W, height: 1400 }, deviceScaleFactor: 2, locale });
   await ctx.addInitScript(([s, p, list]) => {
@@ -69,7 +76,8 @@ async function open(locale, path, { withPending = false } = {}) {
     localStorage.setItem("diary-install-dismissed", "1");
     if (list) localStorage.setItem(`empowerfi-diary-pending:${p}`, JSON.stringify(list));
   }, [session, TODAY, withPending ? pending : null]);
-  const answer = { diary_profile: profile, diary_history: history, diary_month: month, diary_readings: readings(pt), diary_campaigns: [], diary_open_campaigns: [], diary_sponsors: sponsors, diary_partners: [] };
+  const answer = { diary_profile: campaign ? inCampaign : profile, diary_history: today ? withToday : history,
+    diary_campaign_reward: campaign ? campaignReward : null, diary_contavc_get: null, diary_record: {}, diary_month: month, diary_readings: readings(pt), diary_campaigns: [], diary_open_campaigns: [], diary_sponsors: sponsors, diary_partners: [] };
   await ctx.route("**/rest/v1/rpc/**", (route) => {
     const fn = route.request().url().split("/rpc/")[1].split("?")[0];
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answer[fn] ?? null) });
@@ -124,18 +132,21 @@ for (const [locale, lang] of [["pt-BR", "pt"], ["en-GB", "en"]]) {
   await strip(page, f("2-entry"), "main", "main form button >> nth=-1");
   await ctx.close();
 
-  ({ page, ctx } = await open(locale, "/app/diario", { withPending: true }));
+  ({ page, ctx } = await open(locale, "/app/diario", { today: true }));
   await page.locator("[data-tour=add] button").first().click();
-  await page.waitForTimeout(300);
-  await strip(page, f("3-review"), "section[aria-labelledby=review-title]", "section[aria-labelledby=review-title]");
+  await page.locator("#line-amount").fill("38,00");
+  await page.locator("main form button[type=submit]").click();
+  await page.waitForTimeout(500);
+  await strip(page, f("3-saved"), "section[aria-labelledby=saved-title]", "section[aria-labelledby=saved-title]");
   await ctx.close();
 
-  ({ page, ctx } = await open(locale, "/app/diario/patrocinadores"));
-  await strip(page, f("6-sponsors"), "main h1", "main section > p");
+  ({ page, ctx } = await open(locale, "/app/diario/desafios", { campaign: true }));
+  await page.addStyleTag({ content: "nav[aria-label='EmpowerFI Diário'] { display: none !important; }" });
+  await strip(page, f("6-challenges"), "main h1", "[data-tour=week]");
   await ctx.close();
 
-  ({ page, ctx } = await open(locale, "/app/diario/lembretes"));
-  await strip(page, f("7-reminders"), "main h1", "[data-tour=reminder]");
+  ({ page, ctx } = await open(locale, "/app/diario/perfil"));
+  await strip(page, f("7-profile"), "main h1", "main nav");
   await ctx.close();
   console.log(lang, "done");
 }

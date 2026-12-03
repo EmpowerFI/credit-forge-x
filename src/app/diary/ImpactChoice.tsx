@@ -5,8 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { tr } from "../i18n";
-import { AiReadingSwitch } from "./BusinessWeek";
-import { LeaveCampaign } from "./Campaigns";
 import { diary, diaryErrorText, type DiaryProfile, IMPACT_ASKED_IN, PROFILE_KEY } from "./diary";
 
 /** The question itself, the same words wherever it is asked. Its version is CONSENT_TEXT_VERSION. */
@@ -62,7 +60,7 @@ export function ImpactAsk({ profile }: { profile: DiaryProfile }) {
   );
 }
 
-/** Under Lembretes: whose campaign her days count for, and the switch. */
+/** In Privacidade e dados: whose campaign her days count for, and the impact switch. */
 export function YourData({ profile }: { profile: DiaryProfile }) {
   const { set, busy, error } = useSetImpact();
   const c = profile.campaign;
@@ -81,7 +79,6 @@ export function YourData({ profile }: { profile: DiaryProfile }) {
             })}
         </p>
       )}
-      <LeaveCampaign profile={profile} />
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4">
           <Label htmlFor="impact-share" className="text-sm font-medium">{tr({ en: "Count my business in the impact figures", pt: "Incluir meu negócio nos números de impacto" })}</Label>
@@ -92,7 +89,6 @@ export function YourData({ profile }: { profile: DiaryProfile }) {
           <p className="pt-1 leading-relaxed"><ImpactChoiceText /></p>
         </details>
       </div>
-      <AiReadingSwitch profile={profile} />
       {error && <p role="alert" className="font-medium text-destructive">{error}</p>}
     </section>
   );

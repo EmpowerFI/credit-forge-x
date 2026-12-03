@@ -767,3 +767,22 @@ export function shortDay(day: string): string {
   const weekday = d.toLocaleDateString(tr({ en: "en-GB", pt: "pt-BR" }), { weekday: "short", timeZone: "UTC" }).replace(".", "");
   return `${weekday}, ${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
 }
+
+// ------------------------------------------------------------------ the design review of December 2026
+
+/** "30/12/2026" from "2026-12-30". */
+export const ddmm = (day: string) => day.slice(0, 10).split("-").reverse().join("/");
+
+export const NEED_QUESTION = { en: "How much do you want to earn from your business a month?", pt: "Quanto você quer receber do seu negócio por mês?" };
+
+/** How far the month's result has come towards her pay target: the share, and what is still missing. */
+export function goalProgress(resultCents: number, needCents: number) {
+  const share = needCents > 0 ? Math.max(0, resultCents) / needCents : 0;
+  return { share, pct: Math.min(999, Math.floor(share * 100)), missing: Math.max(0, needCents - Math.max(0, resultCents)) };
+}
+
+/** "Quarta-feira, 2 de dezembro". */
+export function longDay(day: string, locale: string): string {
+  const s = new Date(`${day}T12:00:00Z`).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
