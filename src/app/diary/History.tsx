@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { DayNotes } from "./DayNotes";
 import {
-  addDays, brl, cachedToday, categoryLabel, dayMoney, diary, diaryErrorText, type HistoryDay, type HistoryEntry, methodLabel,
+  addDays, brl, cachedToday, categoryLabel, dayMoney, diary, diaryErrorText, type HistoryDay, type HistoryEntry, methodLabel, sessionsLabel,
   PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
 } from "./diary";
 import { Money } from "./ui";
@@ -30,6 +30,15 @@ function dayTitle(day: string, today: string): string {
   if (day === addDays(today, -1)) return tr({ en: `Yesterday, ${d}`, pt: `Ontem, ${d}` });
   return d;
 }
+
+/** " · 2 atendimentos já pagos", or nothing. */
+const sessionsDone = (d: HistoryDay) => {
+  const n = d.sessions ?? 0;
+  if (n <= 0) return "";
+  return n === 1
+    ? tr({ en: " · 1 paid session served", pt: " · 1 atendimento já pago" })
+    : tr({ en: ` · ${n} paid sessions served`, pt: ` · ${n} atendimentos já pagos` });
+};
 
 const quietText = (d: HistoryDay) =>
   d.quiet_reason === "closed"
@@ -155,7 +164,9 @@ export default function History() {
               {d.no_activity ? (
                 <div className="px-4 py-3">
                   <h2 className="font-semibold">{dayTitle(d.day, today)}</h2>
-                  <p className="text-sm text-muted-foreground">{quietText(d)}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {d.quiet_reason === "prepaid" && (d.sessions ?? 0) > 0 ? sessionsDone(d).replace(/^ · /, "") : quietText(d) + sessionsDone(d)}
+                  </p>
                 </div>
               ) : (
                 <>
@@ -169,6 +180,7 @@ export default function History() {
                           <span className="font-ui text-sm font-medium tabular-nums text-expense">− {brl(money.expenses)}</span>
                         </span>
                       </span>
+                      {(d.sessions ?? 0) > 0 && <span className="block text-sm text-muted-foreground">{sessionsDone(d).replace(/^ · /, "")}</span>}
                     </span>
                     <ChevronDown size={20} className={`mt-0.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
                   </button>
@@ -180,6 +192,7 @@ export default function History() {
                             <span className="min-w-0">
                               {e.kind === "sale" ? methodLabel(e.payment_method) : categoryLabel(e.category)}
                               {e.kind === "expense" && <span className="text-muted-foreground"> · {methodLabel(e.payment_method)}</span>}
+                              {e.sessions ? <span className="text-muted-foreground"> · {tr({ en: "package of ", pt: "pacote de " })}{sessionsLabel(e.sessions)}</span> : null}
                               {e.voided && <span className="sr-only">{tr({ en: " (taken back)", pt: " (desfeito)" })}</span>}
                             </span>
                             <span className="flex shrink-0 items-center gap-1">

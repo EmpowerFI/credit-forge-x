@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -8,7 +8,7 @@ import { tr } from "../i18n";
 import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
 import {
-  brl, categoryLabel, diary, diaryErrorText, goalProgress, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS,
+  brl, cachedToday, categoryLabel, diary, PROFILE_KEY, sessionsLabel, sessionsToDeliver, diaryErrorText, goalProgress, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS,
 } from "./diary";
 
 /**
@@ -182,6 +182,8 @@ function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) 
         </Card>
       )}
 
+      <SessionsCard />
+
       {(s.receivable_cents > 0 || s.payable_cents > 0) && (
         <Card labelledBy="coming-title" className="space-y-2">
           <h2 id="coming-title" className="font-heading text-lg font-semibold">{tr({ en: "Coming up", pt: "Próximos recebimentos" })}</h2>
@@ -240,6 +242,25 @@ const KINDS = [
 
 type Kind = (typeof KINDS)[number];
 type Lines = MonthStatement["expenses_by_category"];
+
+/** Packages of sessions she was paid for and has not delivered yet; only once she has sold one. */
+function SessionsCard() {
+  const queryClient = useQueryClient();
+  const today = cachedToday(queryClient.getQueriesData({ queryKey: PROFILE_KEY }));
+  const counts = useQuery({ queryKey: ["diary", "sessions", today], queryFn: () => diary.sessions(today) });
+  const c = counts.data;
+  if (!c || c.sold <= 0) return null;
+  return (
+    <Card labelledBy="sessions-title" className="space-y-1">
+      <h2 id="sessions-title" className="font-heading text-lg font-semibold">{tr({ en: "Paid sessions still to deliver", pt: "Sessões já pagas a realizar" })}</h2>
+      <p className="font-ui text-2xl font-semibold tabular-nums">{sessionsLabel(sessionsToDeliver(c))}</p>
+      <p className="text-sm text-muted-foreground">
+        {tr({ en: `Of ${c.sold} sold in packages, ${Math.min(c.delivered, c.sold)} delivered. The money was counted on the day you were paid.`,
+          pt: `De ${c.sold} vendidas em pacotes, ${Math.min(c.delivered, c.sold)} realizadas. O dinheiro já entrou no dia em que você recebeu.` })}
+      </p>
+    </Card>
+  );
+}
 
 function Statement({ s }: { s: MonthStatement }) {
   const linesOf = (k: Kind): Lines => s.expenses_by_category.filter((e) => (k.categories as readonly (string | null)[]).includes(e.category)

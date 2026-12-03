@@ -18,7 +18,7 @@ import { DayNotes } from "./DayNotes";
 import {
   addDays, type AfterRecord, isoWeekday, longDay, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
   type GoalAfter, type HistoryEntry, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
-  type QuietReason,
+  type QuietReason, type SessionCounts, sessionsLabel, sessionsToDeliver,
 } from "./diary";
 
 interface LineDraft {
@@ -29,6 +29,9 @@ interface LineDraft {
   later: boolean;
   due: string;
   installments: number;
+  /** A sale of a package of sessions, and how many it pays for. */
+  pack: boolean;
+  sessions: string;
 }
 
 /** One line she has noted, waiting for "Registrar o dia". */
@@ -37,7 +40,7 @@ interface Noted extends Line {
 }
 
 const blank = (kind: "sale" | "expense"): LineDraft => ({
-  kind, amount: "", method: "pix", category: "", later: false, due: "", installments: 1,
+  kind, amount: "", method: "pix", category: "", later: false, due: "", installments: 1, pack: false, sessions: "",
 });
 
 const selectClass =
@@ -75,6 +78,7 @@ const fromEntry = (e: HistoryEntry): Line => ({
   ...(e.category ? { category: e.category } : {}),
   ...(e.due_on ? { due_on: e.due_on } : {}),
   ...(e.installments > 1 ? { installments: e.installments } : {}),
+  ...(e.sessions ? { sessions: e.sessions } : {}),
 });
 
 /** A noted line back into the form, to be changed. */
@@ -86,6 +90,8 @@ const toDraft = (l: Line): LineDraft => ({
   later: Boolean(l.due_on),
   due: l.due_on ?? "",
   installments: l.installments ?? 1,
+  pack: Boolean(l.sessions),
+  sessions: l.sessions ? String(l.sessions) : "",
 });
 
 /**
@@ -167,6 +173,7 @@ export default function Today() {
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ["diary", "history"] });
+    await queryClient.invalidateQueries({ queryKey: ["diary", "sessions"] });
     await queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
     // A Sunday's third day can make the week due a reading: ask again.
     await queryClient.invalidateQueries({ queryKey: ["diary", "reading-check"] });
@@ -183,6 +190,37 @@ export default function Today() {
     setError(null);
     try {
       await finish(await diary.record({ requestId: newRequestId(), day, lines: [], noActivity: true, quietReason: reason, seconds: seconds() }));
+    } catch (e) {
+      setError(diaryErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sessionsKey = ["diary", "sessions", day];
+  const sessions = useQuery({ queryKey: sessionsKey, queryFn: () => diary.sessions(day) });
+
+  /** "Atendimento já pago": one session delivered. On a day with nothing recorded, it records the day too. */
+  const tapSession = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await diary.sessionDelivered({ requestId: newRequestId(), day, seconds: seconds() });
+      queryClient.setQueryData<SessionCounts>(sessionsKey, out.sessions);
+      if (out.recorded_day) await finish(out.recorded_day);
+      else await refresh();
+    } catch (e) {
+      setError(diaryErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undoSession = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      queryClient.setQueryData<SessionCounts>(sessionsKey, await diary.sessionUndo(day));
     } catch (e) {
       setError(diaryErrorText(e));
     } finally {
@@ -231,6 +269,8 @@ export default function Today() {
   const quietKept = !recorded && Boolean(keptDay?.no_activity);
   // A day her business does not open asks for nothing; she may still note a sale.
   const restDay = !openDays.includes(isoWeekday(day)) && !recorded && !quietKept && noted.length === 0;
+  const showQuiet = !recorded && !quietKept && !restDay;
+  const sessionCounts = sessions.data?.day === day ? sessions.data : null;
   const locale = tr({ en: "en-GB", pt: "pt-BR" });
   const name = me.data?.name?.trim().split(/\s+/)[0];
 
@@ -289,14 +329,37 @@ export default function Today() {
           <Plus aria-hidden="true" />
           {recorded ? tr({ en: "Note more", pt: "Anotar mais" }) : tr({ en: "Note a sale or expense", pt: "Anotar venda ou gasto" })}
         </Button>
-        {!recorded && !quietKept && !restDay && (
-          <div data-tour="quiet" className="grid grid-cols-2 gap-2">
+        <div data-tour="quiet" className={`grid gap-2 ${showQuiet ? "grid-cols-2" : ""}`}>
+          {showQuiet && (
             <Button variant="outline" className="h-auto min-h-12 whitespace-normal py-2 text-base leading-snug" disabled={busy} onClick={() => void recordQuiet("no_sales")}>
               {tr({ en: "No activity", pt: "Não tive movimento" })}
             </Button>
-            <Button variant="outline" className="h-auto min-h-12 whitespace-normal py-2 text-base leading-snug" disabled={busy} onClick={() => void recordQuiet("prepaid")}>
-              {tr({ en: "Session already paid", pt: "Atendimento já pago" })}
-            </Button>
+          )}
+          <Button variant="outline" className="h-auto min-h-12 whitespace-normal py-2 text-base leading-snug" disabled={busy} onClick={() => void tapSession()}>
+            {tr({ en: "Session already paid", pt: "Atendimento já pago" })}
+          </Button>
+        </div>
+        {sessionCounts && (sessionCounts.on_day > 0 || sessionCounts.sold > 0) && (
+          <div className="space-y-1 rounded-lg bg-secondary px-3 py-2 text-sm">
+            {sessionCounts.on_day > 0 && (
+              <p className="flex items-center justify-between gap-3">
+                <span>
+                  {isToday ? tr({ en: "Paid sessions served today: ", pt: "Atendimentos já pagos hoje: " })
+                    : tr({ en: "Paid sessions served yesterday: ", pt: "Atendimentos já pagos ontem: " })}
+                  <strong className="tabular-nums">{sessionCounts.on_day}</strong>
+                </span>
+                <button type="button" disabled={busy} onClick={() => void undoSession()}
+                  className="min-h-10 shrink-0 px-1 text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {tr({ en: "Undo", pt: "Desfazer" })}
+                </button>
+              </p>
+            )}
+            {sessionCounts.sold > 0 && (
+              <p>
+                {tr({ en: "Paid sessions still to deliver: ", pt: "Sessões já pagas a realizar: " })}
+                <strong className="tabular-nums">{sessionsLabel(sessionsToDeliver(sessionCounts))}</strong>
+              </p>
+            )}
           </div>
         )}
         <button type="button" data-tour="day" onClick={() => pickDay(isToday ? addDays(today, -1) : today)}
@@ -408,7 +471,7 @@ function lineText(l: Line): string {
       : tr({ en: `, due ${l.due_on.slice(8)}/${l.due_on.slice(5, 7)}`, pt: `, para ${l.due_on.slice(8)}/${l.due_on.slice(5, 7)}` })
     : "";
   return l.kind === "sale"
-    ? `💰 ${tr({ en: "Sale", pt: "Venda" })} · ${methodLabel(l.payment_method)}: ${brl(l.amount_cents)}${later}`
+    ? `💰 ${tr({ en: "Sale", pt: "Venda" })} · ${methodLabel(l.payment_method)}: ${brl(l.amount_cents)}${later}${l.sessions ? ` · ${sessionsLabel(l.sessions)}` : ""}`
     : `💸 ${categoryLabel(l.category ?? null)}: ${brl(l.amount_cents)} · ${methodLabel(l.payment_method)}${later}`;
 }
 
@@ -421,6 +484,10 @@ function readLine(d: LineDraft, day: string): Line | string {
       : tr({ en: "Fill in the amount.", pt: "Preencha o valor." });
   }
   if (d.kind === "expense" && !d.category) return tr({ en: "Say what the expense was for.", pt: "Diga com o que foi o gasto." });
+  const sessions = Number(d.sessions);
+  if (d.kind === "sale" && d.pack && !(Number.isInteger(sessions) && sessions >= 1 && sessions <= 200)) {
+    return tr({ en: "Say how many sessions the package has (1 to 200).", pt: "Diga quantas sessões o pacote tem (de 1 a 200)." });
+  }
   if (d.later && !(d.due > day)) {
     return tr({ en: "Choose a date after the day for what is paid later.", pt: "Escolha uma data depois do dia para o que fica para depois." });
   }
@@ -431,6 +498,7 @@ function readLine(d: LineDraft, day: string): Line | string {
     ...(d.kind === "expense" ? { category: d.category as Category } : {}),
     ...(d.later ? { due_on: d.due } : {}),
     ...(d.later && d.installments > 1 ? { installments: d.installments } : {}),
+    ...(d.kind === "sale" && d.pack ? { sessions } : {}),
   };
 }
 
@@ -461,7 +529,7 @@ function LineFields({ draft, set, day, autoFocus = false }: {
       <div role="group" aria-label={tr({ en: "Sale or expense", pt: "Venda ou gasto" })} className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
         {(["sale", "expense"] as const).map((k) => (
           <button key={k} type="button" aria-pressed={draft.kind === k}
-            onClick={() => set({ kind: k, category: k === "sale" ? "" : draft.category, installments: 1 })}
+            onClick={() => set({ kind: k, category: k === "sale" ? "" : draft.category, installments: 1, pack: false, sessions: "" })}
             className={`min-h-11 rounded-lg text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               draft.kind === k ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}>
             {k === "sale" ? tr({ en: "Sale", pt: "Venda" }) : tr({ en: "Expense", pt: "Gasto" })}
@@ -504,6 +572,25 @@ function LineFields({ draft, set, day, autoFocus = false }: {
           })}
         </div>
       </fieldset>
+      {sale && (
+        <div className="space-y-1.5">
+          <label className="flex min-h-12 items-center gap-3 text-base">
+            <input type="checkbox" className="h-5 w-5 accent-primary" checked={draft.pack} onChange={(e) => set({ pack: e.target.checked })} />
+            {tr({ en: "It is a package of sessions", pt: "É um pacote de sessões" })}
+          </label>
+          {draft.pack && (
+            <div className="space-y-1.5">
+              <Label htmlFor="line-sessions">{tr({ en: "How many sessions?", pt: "Quantas sessões?" })}</Label>
+              <Input id="line-sessions" inputMode="numeric" autoComplete="off" placeholder="10" value={draft.sessions}
+                onChange={(e) => set({ sessions: e.target.value.replace(/\D/g, "").slice(0, 3) })} className="h-12 w-32" />
+              <p className="text-sm text-muted-foreground">
+                {tr({ en: "Each time you serve a client of the package, tap Session already paid on Today.",
+                  pt: "A cada atendimento do pacote, toque em Atendimento já pago na tela Hoje." })}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       <label className="flex min-h-12 items-center gap-3 text-base">
         <input type="checkbox" className="h-5 w-5 accent-primary" checked={draft.later} onChange={(e) => set({ later: e.target.checked })} />
         {sale ? tr({ en: "I will receive it later", pt: "Vou receber depois" }) : tr({ en: "I will pay it later", pt: "Vou pagar depois" })}
@@ -747,6 +834,7 @@ function Recorded({ day, entries }: { day: string; entries: HistoryEntry[] }) {
     try {
       await what();
       await queryClient.invalidateQueries({ queryKey: ["diary", "history"] });
+      await queryClient.invalidateQueries({ queryKey: ["diary", "sessions"] });
       await queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
       setEditing(null);
       setRemoving(null);
