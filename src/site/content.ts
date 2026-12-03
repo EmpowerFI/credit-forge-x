@@ -27,8 +27,9 @@ export const MISSIONS_DEMO_PATH = "/app/missions";
 export const PARTNERSHIPS_ANCHOR = "parcerias-estrategicas";
 /** The About pages' awards section, linked from the home page. */
 export const AWARDS_ANCHOR = "premios";
-/** The two Superteam Earn listings EmpowerFI won. */
+/** Where each award EmpowerFI won can be checked: the organiser's announcement or the Superteam Earn listing. */
 export const AWARD_URLS = {
+  dev3packGlobal: "https://x.com/dev3pack/status/2128371822353908223",
   dev3pack: "https://superteam.fun/earn/listing/dev3pack-solana-build-challenge",
   privacyWeek: "https://superteam.fun/earn/listing/privacy-week-premiacao-dos-vencedores",
 } as const;
@@ -170,6 +171,7 @@ const en = {
       awards: {
         title: "Awards",
         items: [
+          { place: "3rd place worldwide · 1st in Brazil", title: "Dev3pack Global Hackathon", by: "Dev3pack and Solana · 550+ projects", href: AWARD_URLS.dev3packGlobal },
           { place: "1st place", title: "Dev3pack Solana Build Challenge", by: "Dev3pack, with Superteam Brasil and SheFi Brasil", href: AWARD_URLS.dev3pack },
           { place: "1st place", title: "Privacy Week: privacy with Cloak and Zcash", by: "Superteam Brasil", href: AWARD_URLS.privacyWeek },
         ],
@@ -492,6 +494,7 @@ const pt: SiteContent = {
       awards: {
         title: "Prêmios",
         items: [
+          { place: "3º lugar global · 1º no Brasil", title: "Dev3pack Global Hackathon", by: "Dev3pack e Solana · mais de 550 projetos", href: AWARD_URLS.dev3packGlobal },
           { place: "1º lugar", title: "Dev3pack Solana Build Challenge", by: "Dev3pack, com Superteam Brasil e SheFi Brasil", href: AWARD_URLS.dev3pack },
           { place: "1º lugar", title: "Privacy Week: privacidade com Cloak e Zcash", by: "Superteam Brasil", href: AWARD_URLS.privacyWeek },
         ],

@@ -140,7 +140,7 @@ export function HomePage({ lang }: { lang: Lang }) {
         </div>
         <div className="mt-14 border-t border-foreground/15 pt-10">
           <h3 className="flex items-center gap-2 font-heading text-2xl"><Trophy size={22} className="text-accent" aria-hidden />{t.traction.awards.title}</h3>
-          <ul className="mt-5 grid gap-6 sm:grid-cols-2">
+          <ul className="mt-5 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {t.traction.awards.items.map((a) => (
               <li key={a.title} className="border-l-2 border-gold pl-4">
                 <p className="label-ui text-accent">{a.place}</p>
