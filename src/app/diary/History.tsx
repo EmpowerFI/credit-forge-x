@@ -36,7 +36,9 @@ const quietText = (d: HistoryDay) =>
     ? tr({ en: "Business closed", pt: "Negócio fechado" })
     : d.quiet_reason === "no_sales"
       ? tr({ en: "Opened, no sales", pt: "Abriu e não vendeu" })
-      : tr({ en: "No activity", pt: "Sem movimento" });
+      : d.quiet_reason === "prepaid"
+        ? tr({ en: "Session paid in advance", pt: "Atendimento pago com antecedência" })
+        : tr({ en: "No activity", pt: "Sem movimento" });
 
 /**
  * The days she kept, newest first, each folded to its totals and opened on

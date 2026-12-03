@@ -94,6 +94,13 @@ export interface FromApp {
 }
 
 export type PaymentMethod = "pix" | "cash" | "debit_card" | "credit_card" | "voucher" | "fiado";
+/**
+ * Why a day had no money in or out: the business did not open, it opened and
+ * sold nothing, or she worked for a client who had already paid (a session of
+ * a package paid in advance). Only "closed" takes the day out of her open days.
+ */
+export type QuietReason = "closed" | "no_sales" | "prepaid";
+
 export type Category =
   | "stock" | "packaging" | "fees" | "app_fees" | "transport" | "rent_utilities"
   | "marketing" | "staff" | "withdrawal" | "equipment" | "debt" | "other";
@@ -111,7 +118,7 @@ export interface Line {
 export interface DaySummary {
   day: string;
   quiet: boolean;
-  quiet_reason: "closed" | "no_sales" | null;
+  quiet_reason: QuietReason | null;
   sales_cents: number;
   expenses_cents: number;
   week_kept: number;
@@ -248,7 +255,7 @@ export interface DayCash {
 export interface HistoryDay {
   day: string;
   no_activity: boolean;
-  quiet_reason: "closed" | "no_sales" | null;
+  quiet_reason: QuietReason | null;
   /** What moved that day; absent from a database older than 20261221. */
   money?: DayCash;
   /** Instalments of lines from other days that fell due that day (20270113). */
@@ -282,7 +289,7 @@ export const diary = {
   profile: () => call<DiaryProfile>("diary_profile"),
   enrol: (profile: EnrolForm) =>
     call<string>("diary_enrol", { p_profile: profile, p_text_version: CONSENT_TEXT_VERSION }),
-  record: (args: { requestId: string; day: string; lines: Line[]; noActivity?: boolean; quietReason?: "closed" | "no_sales" | null; seconds?: number }) =>
+  record: (args: { requestId: string; day: string; lines: Line[]; noActivity?: boolean; quietReason?: QuietReason | null; seconds?: number }) =>
     call<AfterRecord>("diary_record", {
       p_request_id: args.requestId,
       p_day: args.day,

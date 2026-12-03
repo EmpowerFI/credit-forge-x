@@ -18,6 +18,7 @@ import { DayNotes } from "./DayNotes";
 import {
   addDays, type AfterRecord, isoWeekday, longDay, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
   type GoalAfter, type HistoryEntry, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
+  type QuietReason,
 } from "./diary";
 
 interface LineDraft {
@@ -180,7 +181,7 @@ export default function Today() {
     await refresh();
   };
 
-  const recordQuiet = async (reason: "closed" | "no_sales") => {
+  const recordQuiet = async (reason: QuietReason) => {
     setBusy(true);
     setError(null);
     try {
@@ -303,6 +304,12 @@ export default function Today() {
                   {tr({ en: "Did not open", pt: "Não abri" })}
                 </Button>
               </div>
+              <Button variant="outline" className="h-auto min-h-12 w-full whitespace-normal bg-card py-2" disabled={busy} onClick={() => void recordQuiet("prepaid")}>
+                <span className="flex flex-col items-center leading-snug">
+                  <span>{tr({ en: "Session paid in advance", pt: "Atendimento pago com antecedência" })}</span>
+                  <span className="text-xs font-normal text-muted-foreground">{tr({ en: "I served a client who had already paid", pt: "Atendi cliente que já tinha pago" })}</span>
+                </span>
+              </Button>
               <Button variant="ghost" className="h-10 w-full" disabled={busy} onClick={() => setQuietAsk(false)}>{tr({ en: "Cancel", pt: "Cancelar" })}</Button>
             </div>
           ) : (
@@ -340,7 +347,9 @@ export default function Today() {
               ? tr({ en: "Recorded: did not open.", pt: "Registrado: não abriu." })
               : keptDay?.quiet_reason === "no_sales"
                 ? tr({ en: "Recorded: open, no sales.", pt: "Registrado: abriu e não vendeu." })
-                : tr({ en: "Recorded: no activity.", pt: "Registrado: sem movimento." })
+                : keptDay?.quiet_reason === "prepaid"
+                  ? tr({ en: "Recorded: session paid in advance.", pt: "Registrado: atendimento pago com antecedência." })
+                  : tr({ en: "Recorded: no activity.", pt: "Registrado: sem movimento." })
             : recorded
               ? liveEntries.length === 1
                 ? tr({ en: "Day recorded · 1 item", pt: "Dia registrado · 1 lançamento" })
