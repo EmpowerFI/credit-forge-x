@@ -86,6 +86,8 @@ export interface ImpactLive {
     goals_met: number;
   };
   funnel?: { key: FunnelKey; n: number | null }[];
+  /** The WhatsApp onboarding totals EmpowerFI typed (20270123); absent for EmpowerFI's own campaign. */
+  onboarding?: Onboarding;
   weekly?: { week_start: string; days_recorded: number; women: number }[];
   reminders?: { sent: number; accepted: number; opened: number };
   channels?: { form: number; voice: number; text: number; median_seconds: number | null };
@@ -102,7 +104,16 @@ export interface ImpactLive {
 export type SegmentKey = "sector" | "state" | "formalization" | "finance_control" | "age_range";
 export const SEGMENT_KEYS: SegmentKey[] = ["sector", "state", "age_range", "formalization", "finance_control"];
 
-export type FunnelKey = "authorised" | "enrolled" | "first_day" | "kept_7" | "kept_30" | "kept_60";
+export type FunnelKey =
+  | "whatsapp_interested" | "whatsapp_onboarded"
+  | "authorised" | "enrolled" | "first_day" | "kept_7" | "kept_30" | "kept_60";
+
+/** How many showed interest (initial onboarding) and started the challenge (final), typed in the console. */
+export interface Onboarding {
+  interested: number | null;
+  onboarded: number | null;
+  counted_at: string | null;
+}
 
 export const impacto = {
   campaigns: () => call<Campaign[]>("impact_campaigns"),
@@ -153,6 +164,14 @@ export function rewardsProblem(milestones: SponsorMilestone[]): string | null {
 export const newMilestoneCode = () => `m_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
 export const FUNNEL: Record<FunnelKey, { label: string; hint: string }> = localized({
+  whatsapp_interested: {
+    label: { en: "WhatsApp onboarding, initial", pt: "Onboarding WhatsApp inicial" },
+    hint: { en: "Showed interest in the campaign", pt: "Tiveram interesse na campanha" },
+  },
+  whatsapp_onboarded: {
+    label: { en: "WhatsApp onboarding, final", pt: "Onboarding WhatsApp final" },
+    hint: { en: "Started the challenge", pt: "Iniciaram o desafio" },
+  },
   authorised: { label: { en: "Authorised", pt: "Autorizadas" }, hint: { en: "E-mails the campaign names", pt: "E-mails que a campanha inclui" } },
   enrolled: { label: { en: "Signed up", pt: "Cadastradas" }, hint: { en: "Joined the diary", pt: "Entraram no diário" } },
   first_day: { label: { en: "Recorded a day", pt: "Registraram um dia" }, hint: { en: "In this period", pt: "Neste período" } },
@@ -205,6 +224,50 @@ export const pct = (bps: number | null | undefined) =>
   bps == null ? "—" : `${(bps / 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
 export const ratio = (a: number, b: number) => (b > 0 ? pct(Math.round((a * 10000) / b)) : "—");
+
+/** One engagement rate: who reached a step, of whom it is counted against. */
+export interface Rate {
+  key: string;
+  label: string;
+  hint: string;
+  n: number;
+  of: number;
+}
+
+/**
+ * Engagement measured from the WhatsApp onboarding: what share of the women
+ * interested finished it, and what share of those who finished it joined the
+ * diary, recorded, stayed active and kept going. A rate is left out when
+ * either side is missing or its base is zero. Women may join a campaign
+ * without the WhatsApp onboarding, so a rate can pass 100%.
+ */
+export function onboardingRates(data: Pick<ImpactLive, "onboarding" | "participation" | "funnel">): Rate[] {
+  const o = data.onboarding;
+  if (!o) return [];
+  const step = (k: FunnelKey) => data.funnel?.find((f) => f.key === k)?.n ?? null;
+  const p = data.participation;
+  const rows: (Omit<Rate, "n" | "of"> & { n: number | null | undefined; of: number | null | undefined })[] = [
+    { key: "finished", n: o.onboarded, of: o.interested,
+      label: tr({ en: "Finished the onboarding", pt: "Concluíram o onboarding" }),
+      hint: tr({ en: "Final of the initial", pt: "Final sobre o inicial" }) },
+    { key: "enrolled", n: p?.enrolled, of: o.onboarded,
+      label: tr({ en: "Joined the diary", pt: "Entraram no diário" }),
+      hint: tr({ en: "Signed up, of the final onboarding", pt: "Cadastradas, sobre o onboarding final" }) },
+    { key: "first_day", n: p?.started, of: o.onboarded,
+      label: tr({ en: "Recorded their first day", pt: "Registraram o primeiro dia" }),
+      hint: tr({ en: "In this period, of the final onboarding", pt: "Neste período, sobre o onboarding final" }) },
+    { key: "active_7d", n: p?.active_7d, of: o.onboarded,
+      label: tr({ en: "Active in the last 7 days", pt: "Ativas nos últimos 7 dias" }),
+      hint: tr({ en: "Of the final onboarding", pt: "Sobre o onboarding final" }) },
+    { key: "kept_7", n: step("kept_7"), of: o.onboarded,
+      label: tr({ en: "Reached 7+ days", pt: "Chegaram a 7+ dias" }),
+      hint: tr({ en: "Of the final onboarding", pt: "Sobre o onboarding final" }) },
+    { key: "end_to_end", n: step("kept_7"), of: o.interested,
+      label: tr({ en: "From interest to 7+ days", pt: "Do interesse aos 7+ dias" }),
+      hint: tr({ en: "Of the initial onboarding", pt: "Sobre o onboarding inicial" }) },
+  ];
+  return rows.filter((r): r is Rate => r.n != null && r.of != null && r.of > 0);
+}
 
 /** dd/mm/aaaa from an ISO day. */
 export const ddmm = (day: string | null | undefined) => (day ? day.slice(0, 10).split("-").reverse().join("/") : "—");

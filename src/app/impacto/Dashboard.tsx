@@ -4,7 +4,8 @@ import { brl } from "../diary/diary";
 import SponsorLogo from "../diary/SponsorLogo";
 import { tr } from "../i18n";
 import {
-  type BusinessMonth, type Campaign, cohortSales, ddmm, FUNNEL, FUNNEL_OPEN, type ImpactLive, keyLabel, monthName, pct, ratio,
+  type BusinessMonth, type Campaign, cohortSales, ddmm, FUNNEL, FUNNEL_OPEN, type ImpactLive, keyLabel, monthName, onboardingRates,
+  pct, ratio,
   SEGMENT_KEYS, SEGMENT_TITLE, type Segment,
 } from "./impacto";
 
@@ -154,6 +155,49 @@ function CohortSalesTiles({ months, to }: { months: BusinessMonth[]; to: string 
   );
 }
 
+/**
+ * The WhatsApp onboarding EmpowerFI ran before the diary, and how far the
+ * women who went through it got. Shown before the campaign starts too: the
+ * onboarding comes first.
+ */
+function OnboardingCard({ data }: { data: ImpactLive }) {
+  const o = data.onboarding;
+  if (!o || (o.interested == null && o.onboarded == null)) return null;
+  const rates = onboardingRates(data);
+  return (
+    <Card title={tr({ en: "WhatsApp onboarding and engagement", pt: "Onboarding WhatsApp e engajamento" })}
+      note={o.counted_at
+        ? tr({ en: `Totals counted by EmpowerFI, updated ${ddmm(o.counted_at)}.`, pt: `Totais contados pela EmpowerFI, atualizados em ${ddmm(o.counted_at)}.` })
+        : undefined}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Tile label={FUNNEL.whatsapp_interested.label} value={o.interested ?? "—"} hint={FUNNEL.whatsapp_interested.hint} />
+        <Tile label={FUNNEL.whatsapp_onboarded.label} value={o.onboarded ?? "—"} hint={FUNNEL.whatsapp_onboarded.hint} />
+        <Tile label={tr({ en: "Finished the onboarding", pt: "Concluíram o onboarding" })}
+          value={o.interested != null && o.onboarded != null ? ratio(o.onboarded, o.interested) : "—"}
+          hint={tr({ en: "Final of the initial", pt: "Final sobre o inicial" })} />
+      </div>
+      {rates.length > 1 && (
+        <>
+          <Bars
+            max={10000}
+            rows={rates.filter((r) => r.key !== "finished").map((r) => ({
+              key: r.key, label: r.label, hint: r.hint,
+              value: Math.min(10000, Math.round((r.n * 10000) / r.of)),
+              text: `${r.n} ${tr({ en: "of", pt: "de" })} ${r.of} · ${ratio(r.n, r.of)}`,
+            }))}
+          />
+          <p className="text-xs text-muted-foreground">
+            {tr({
+              en: "Women can also join without the WhatsApp onboarding, so a rate can pass 100%.",
+              pt: "Também há quem entre sem passar pelo onboarding WhatsApp; por isso uma taxa pode passar de 100%.",
+            })}
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function Dashboard({ data, face }: { data: ImpactLive; face?: Campaign }) {
   const c = data.campaign;
   const p = data.participation;
@@ -193,9 +237,12 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
       </header>
 
       {data.status === "not_started" || !p ? (
-        <Card title={tr({ en: "Not started yet", pt: "Ainda não começou" })}>
-          <p className="text-sm">{tr({ en: "The figures appear from the campaign's first day.", pt: "Os números aparecem a partir do primeiro dia da campanha." })}</p>
-        </Card>
+        <>
+          <Card title={tr({ en: "Not started yet", pt: "Ainda não começou" })}>
+            <p className="text-sm">{tr({ en: "The figures appear from the campaign's first day.", pt: "Os números aparecem a partir do primeiro dia da campanha." })}</p>
+          </Card>
+          <OnboardingCard data={data} />
+        </>
       ) : (
         <>
           <Card title={tr({ en: "Participation", pt: "Participação" })}>
@@ -213,6 +260,8 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
               <Tile label={tr({ en: "Weekly goals met", pt: "Metas semanais cumpridas" })} value={`${p.goals_met}/${p.goals_set}`} />
             </div>
           </Card>
+
+          <OnboardingCard data={data} />
 
           {data.funnel && (
             <Card title={tr({ en: "From invitation to a credit history", pt: "Do convite ao histórico de crédito" })}
