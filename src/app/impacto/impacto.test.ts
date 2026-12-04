@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../diary/db", () => ({ diaryDb: {} }));
 
-const { newMilestoneCode, rewardsProblem } = await import("./impacto");
+const { newMilestoneCode, onboardingRates, rewardsProblem } = await import("./impacto");
 
 const ok = { code: "m_1", threshold_days: 7, title: "Kit", how_to_redeem: "Cupom REDE10", redeem_url: "" };
 
@@ -51,5 +51,37 @@ describe("the cohort's sales", () => {
     expect(cohortSales([month("2026-08-01", 1, 100000), month("2026-10-01", 1, 120000)], "2026-11-04")?.trend).toBeUndefined();
     expect(cohortSales([month("2026-09-01", 0, 0, true), month("2026-10-01", 1, 120000)], "2026-11-04")?.trend).toBeUndefined();
     expect(cohortSales([month("2026-11-01", 1, 1)], "2026-11-04")).toBeNull();
+  });
+});
+
+describe("engagement from the WhatsApp onboarding", () => {
+  const participation = {
+    authorised: 100, enrolled: 90, started: 60, active_7d: 45, days_recorded: 0, quiet_days: 0,
+    days_per_week: null, median_streak: null, goals_set: 0, goals_met: 0,
+  };
+  const funnel = [{ key: "kept_7" as const, n: 30 }];
+  const onboarding = { interested: 200, onboarded: 120, counted_at: "2026-12-04T12:00:00Z" };
+
+  it("measures each step against the onboarding", () => {
+    const rates = onboardingRates({ onboarding, participation, funnel });
+    expect(rates.map((r) => [r.key, r.n, r.of])).toEqual([
+      ["finished", 120, 200],
+      ["enrolled", 90, 120],
+      ["first_day", 60, 120],
+      ["active_7d", 45, 120],
+      ["kept_7", 30, 120],
+      ["end_to_end", 30, 200],
+    ]);
+  });
+  it("shows nothing without totals", () => {
+    expect(onboardingRates({ participation, funnel })).toEqual([]);
+  });
+  it("leaves out a rate whose base is missing or zero", () => {
+    const rates = onboardingRates({ onboarding: { ...onboarding, onboarded: null }, participation, funnel });
+    expect(rates.map((r) => r.key)).toEqual(["end_to_end"]);
+    expect(onboardingRates({ onboarding: { interested: 0, onboarded: 0, counted_at: null }, participation, funnel })).toEqual([]);
+  });
+  it("still measures the onboarding before the campaign starts", () => {
+    expect(onboardingRates({ onboarding }).map((r) => r.key)).toEqual(["finished"]);
   });
 });
