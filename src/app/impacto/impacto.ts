@@ -88,6 +88,8 @@ export interface ImpactLive {
   funnel?: { key: FunnelKey; n: number | null }[];
   /** The WhatsApp onboarding totals EmpowerFI typed (20270123); absent for EmpowerFI's own campaign. */
   onboarding?: Onboarding;
+  /** Who is on track for each reward of a sponsor's campaign, as of today (20270125); null for EmpowerFI's own. */
+  on_track?: OnTrack | null;
   weekly?: { week_start: string; days_recorded: number; women: number }[];
   reminders?: { sent: number; accepted: number; opened: number };
   channels?: { form: number; voice: number; text: number; median_seconds: number | null };
@@ -113,6 +115,28 @@ export interface Onboarding {
   interested: number | null;
   onboarded: number | null;
   counted_at: string | null;
+}
+
+/**
+ * A reward of the campaign -- a milestone, or completing it -- falls on a
+ * fixed day for everyone. apt: how many of its women can still earn it, or,
+ * once its day is past, earned it.
+ */
+export interface OnTrackGoal {
+  code: string;
+  title: string | null;
+  kind: "perk" | "partner_benefit" | "completion";
+  threshold_days: number;
+  on: string;
+  past: boolean;
+  apt: number;
+  reward_cents: number | null;
+}
+
+export interface OnTrack {
+  /** The campaign's women with a diary who have not left it. */
+  women: number;
+  goals: OnTrackGoal[];
 }
 
 export const impacto = {

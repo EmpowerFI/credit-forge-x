@@ -4,7 +4,7 @@ import { brl } from "../diary/diary";
 import SponsorLogo from "../diary/SponsorLogo";
 import { tr } from "../i18n";
 import {
-  type BusinessMonth, type Campaign, cohortSales, ddmm, FUNNEL, FUNNEL_OPEN, type ImpactLive, keyLabel, monthName, onboardingRates,
+  type BusinessMonth, type Campaign, type OnTrackGoal, cohortSales, ddmm, FUNNEL, FUNNEL_OPEN, type ImpactLive, keyLabel, monthName, onboardingRates,
   pct, ratio,
   SEGMENT_KEYS, SEGMENT_TITLE, type Segment,
 } from "./impacto";
@@ -198,6 +198,42 @@ function OnboardingCard({ data }: { data: ImpactLive }) {
   );
 }
 
+function goalLabel(g: OnTrackGoal): string {
+  if (g.kind === "completion") return tr({ en: "Completing the campaign", pt: "Completar a campanha" });
+  const days = tr({ en: `${g.threshold_days} days`, pt: `${g.threshold_days} dias` });
+  return g.title ? `${days} · ${g.title}` : days;
+}
+
+/**
+ * For each reward of the campaign, on its fixed day: how many women can still
+ * earn it (no week of the campaign so far with two open days missed), or,
+ * once the day is past, earned it.
+ */
+function OnTrackCard({ data }: { data: ImpactLive }) {
+  const t = data.on_track;
+  if (!t || t.goals.length === 0) return null;
+  return (
+    <Card title={tr({ en: "On track for each reward", pt: "Aptas a cada prêmio" })}
+      note={tr({
+        en: "Each reward falls on a fixed day of the campaign, the same for everyone. It counts from the campaign's first day, with at most one missed day a week.",
+        pt: "Cada prêmio cai num dia fixo da campanha, o mesmo para todas. Conta desde o primeiro dia da campanha, com no máximo uma falta por semana.",
+      })}>
+      <Bars
+        max={Math.max(t.women, 1)}
+        rows={t.goals.map((g) => ({
+          key: g.code,
+          label: goalLabel(g),
+          hint: g.past
+            ? tr({ en: `Was on ${ddmm(g.on)} · earned it`, pt: `Foi em ${ddmm(g.on)} · conquistaram` })
+            : tr({ en: `On ${ddmm(g.on)} · can still earn it`, pt: `Em ${ddmm(g.on)} · ainda podem ganhar` }),
+          value: g.apt,
+          text: `${g.apt} ${tr({ en: "of", pt: "de" })} ${t.women} · ${ratio(g.apt, t.women)}`,
+        }))}
+      />
+    </Card>
+  );
+}
+
 export default function Dashboard({ data, face }: { data: ImpactLive; face?: Campaign }) {
   const c = data.campaign;
   const p = data.participation;
@@ -242,6 +278,7 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
             <p className="text-sm">{tr({ en: "The figures appear from the campaign's first day.", pt: "Os números aparecem a partir do primeiro dia da campanha." })}</p>
           </Card>
           <OnboardingCard data={data} />
+          <OnTrackCard data={data} />
         </>
       ) : (
         <>
@@ -262,6 +299,8 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
           </Card>
 
           <OnboardingCard data={data} />
+
+          <OnTrackCard data={data} />
 
           {data.funnel && (
             <Card title={tr({ en: "From invitation to a credit history", pt: "Do convite ao histórico de crédito" })}
