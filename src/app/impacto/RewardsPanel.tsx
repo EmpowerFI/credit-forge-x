@@ -8,7 +8,14 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { tr } from "../i18n";
 import { diaryErrorText } from "../diary/diary";
-import { type Campaign, impacto, newMilestoneCode, rewardsProblem, type SponsorMilestone } from "./impacto";
+import { type Campaign, ddmm, impacto, newMilestoneCode, rewardsProblem, type SponsorMilestone } from "./impacto";
+
+/** The campaign's Nth day, dd/mm: the day a milestone of N days falls on, the same for everyone (20270124). */
+const milestoneDay = (start: string, days: number) => {
+  const d = new Date(`${start.slice(0, 10)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days - 1);
+  return ddmm(d.toISOString());
+};
 
 const span = (days: number) =>
   days % 7 === 0 && days <= 56
@@ -90,8 +97,8 @@ export default function RewardsPanel({ campaign }: { campaign: Campaign }) {
         </h2>
         <p className="text-sm text-muted-foreground">
           {tr({
-            en: `${campaign.sponsor_name} sets and delivers these rewards: a code or a link the woman uses by herself when she reaches a number of days recorded in the campaign. Nothing about her reaches the sponsor.`,
-            pt: `${campaign.sponsor_name} define e entrega estes prêmios: um código ou link que a empreendedora usa sozinha ao chegar a um número de dias registrados na campanha. Nada dela chega ao patrocinador.`,
+            en: `${campaign.sponsor_name} sets and delivers these rewards: a code or a link the woman uses by herself. A reward of N days falls on the campaign's Nth day, the same day for everyone, and goes to whoever recorded from the campaign's first day, missing at most one day a week. Nothing about her reaches the sponsor.`,
+            pt: `${campaign.sponsor_name} define e entrega estes prêmios: um código ou link que a empreendedora usa sozinha. O prêmio de N dias cai no N-ésimo dia da campanha, o mesmo dia para todas, e vai para quem registrou desde o primeiro dia da campanha, com no máximo uma falta por semana. Nada dela chega ao patrocinador.`,
           })}
         </p>
       </div>
@@ -157,7 +164,7 @@ export default function RewardsPanel({ campaign }: { campaign: Campaign }) {
                       </div>
                       <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
                         <div className="space-y-1">
-                          <Label htmlFor={`${id}-days`}>{tr({ en: "Days recorded", pt: "Dias registrados" })}</Label>
+                          <Label htmlFor={`${id}-days`}>{tr({ en: "Day of the campaign", pt: "Dia da campanha" })}</Label>
                           <Input id={`${id}-days`} type="number" inputMode="numeric" min={1} max={3650} disabled={busy}
                             value={m.threshold_days > 0 ? m.threshold_days : ""}
                             onChange={(e) => update(i, { threshold_days: e.target.valueAsNumber || 0 })} />
@@ -185,7 +192,10 @@ export default function RewardsPanel({ campaign }: { campaign: Campaign }) {
                   ) : (
                     <div className="space-y-1 text-sm">
                       <p className="font-semibold">{m.title}</p>
-                      <p className="text-muted-foreground">{tr({ en: `After ${span(m.threshold_days)} of recording`, pt: `Ao completar ${span(m.threshold_days)} registrando` })}</p>
+                      <p className="text-muted-foreground">
+                        {tr({ en: `After ${span(m.threshold_days)} of recording`, pt: `Ao completar ${span(m.threshold_days)} registrando` })}
+                        {` · ${tr({ en: "on", pt: "em" })} ${milestoneDay(campaign.period_start, m.threshold_days)}`}
+                      </p>
                     </div>
                   )}
                   <div className="space-y-2">
