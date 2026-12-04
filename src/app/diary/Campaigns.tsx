@@ -61,8 +61,16 @@ export function OpenCampaigns({ profile }: { profile: DiaryProfile }) {
           {c.reward_cents ? (
             <p className="font-medium">
               {tr({
-                en: `Reward of ${rewardMoney(c.reward_cents, c.reward_currency, c.reward_brl_approx_cents)} if you record every day your business opens until the end.`,
-                pt: `Recompensa de ${rewardMoney(c.reward_cents, c.reward_currency, c.reward_brl_approx_cents)} se você registrar todos os dias em que o seu negócio abrir, até o fim.`,
+                en: `Reward of ${rewardMoney(c.reward_cents, c.reward_currency, c.reward_brl_approx_cents)} if you record every day your business opens${c.period_start ? ` from ${ddmm(c.period_start)}` : ""} until the end, with at most one missed day a week.`,
+                pt: `Recompensa de ${rewardMoney(c.reward_cents, c.reward_currency, c.reward_brl_approx_cents)} se você registrar todos os dias em que o seu negócio abrir${c.period_start ? ` desde ${ddmm(c.period_start)}` : ""} até o fim, com no máximo uma falta por semana.`,
+              })}
+            </p>
+          ) : null}
+          {c.reward_cents && c.reward_reachable === false ? (
+            <p className="text-muted-foreground">
+              {tr({
+                en: "The reward counts from the campaign's first day, so joining now no longer earns it. You can still take part.",
+                pt: "A recompensa conta desde o primeiro dia da campanha; quem entra agora já não consegue recebê-la. Você ainda pode participar.",
               })}
             </p>
           ) : null}

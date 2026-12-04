@@ -35,9 +35,15 @@ function RewardAmount({ r }: { r: CampaignReward }) {
 function rewardStatus(r: CampaignReward) {
   if (r.paid_at) return tr({ en: "Paid. Thank you for keeping every day!", pt: "Recompensa paga. Parabéns por registrar todos os dias!" });
   if (r.completed) return tr({ en: "You completed it! EmpowerFI will send your reward.", pt: "Você completou! A EmpowerFI vai enviar a sua recompensa." });
+  if (r.on_track === false) {
+    return tr({
+      en: "This campaign's reward is out of reach: a week had more than one day without a record. Keep recording for your history.",
+      pt: "A recompensa desta campanha não está mais ao seu alcance: uma semana teve mais de um dia sem registro. Continue registrando pelo seu histórico.",
+    });
+  }
   return tr({
-    en: `Record every day your business opens until ${ddmm(r.until)} to receive it.`,
-    pt: `Registre todos os dias em que o seu negócio abrir até ${ddmm(r.until)} para receber.`,
+    en: `Record every day your business opens until ${ddmm(r.until)} to receive it. At most one missed day a week.`,
+    pt: `Registre todos os dias em que o seu negócio abrir até ${ddmm(r.until)} para receber. No máximo uma falta por semana.`,
   });
 }
 

@@ -189,6 +189,9 @@ export interface OpenCampaign {
   reward_currency?: RewardCurrency;
   reward_brl_approx_cents?: number | null;
   blocked_by: string | null;
+  /** The campaign's first day, and whether joining today can still earn its reward (20270125). */
+  period_start?: string;
+  reward_reachable?: boolean;
 }
 
 /** Her campaign's reward and how far along she is (diary_campaign_reward, 20270107). */
@@ -197,9 +200,13 @@ export interface CampaignReward {
   reward_cents: number;
   reward_currency?: RewardCurrency;
   reward_brl_approx_cents?: number | null;
+  /** The campaign's first day (20270125): the reward counts from it, not from when she joined. */
+  from?: string;
   /** The campaign's last day for her. */
   until: string;
-  /** The days her business opens in her window, and how many of them she has recorded so far. */
+  /** Whether she can still receive it: no week of the campaign so far with two open days missed (20270125). */
+  on_track?: boolean;
+  /** The days her business opens in the campaign, and how many of them she has recorded so far. */
   open_days: number;
   kept: number;
   completed: boolean;
