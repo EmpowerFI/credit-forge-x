@@ -206,7 +206,7 @@ export interface CampaignReward {
   until: string;
   /** Whether she can still receive it: no week of the campaign so far with two open days missed (20270125). */
   on_track?: boolean;
-  /** The days her business opens in the campaign, and how many of them she has recorded so far. */
+  /** Every day of the campaign, and how many have come that she recorded or her business was closed (20270126). */
   open_days: number;
   kept: number;
   completed: boolean;
