@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { WEEKLY_TIP_PARKED } from "./diary";
 
 /** Starts the tutorial from anywhere in the diary (Layout provides it). */
 export const TourContext = createContext<{ start: () => void }>({ start: () => undefined });
@@ -19,7 +20,7 @@ export interface TourStep {
 const pic = (name: string) => ({ en: `/app/diario-tour/${name}-en.jpg`, pt: `/app/diario-tour/${name}-pt.jpg` });
 
 /** The diary, slide by slide, in the order she uses it. */
-export const TOUR: TourStep[] = [
+const ALL_STEPS: TourStep[] = [
   {
     image: pic("1-today"),
     alt: { en: "The Today screen", pt: "A tela Hoje" },
@@ -84,3 +85,6 @@ export const TOUR: TourStep[] = [
     },
   },
 ];
+
+/** The tour, without the weekly tip while it is parked. */
+export const TOUR: TourStep[] = ALL_STEPS.filter((s) => !(WEEKLY_TIP_PARKED && s.image.pt === pic("5-reading").pt));

@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { tr } from "../i18n";
 import LanguageSwitch from "../i18n/LanguageSwitch";
 import { diaryDb, useDiarySession } from "./db";
-import { brl, diary, diaryErrorText, type DiaryProfile, MONTH_KEY, NEED_QUESTION, PROFILE_KEY } from "./diary";
+import { brl, diary, diaryErrorText, type DiaryProfile, MONTH_KEY, NEED_QUESTION, PROFILE_KEY, WEEKLY_TIP_PARKED } from "./diary";
 import { AiReadingSwitch, OpenDays } from "./BusinessWeek";
 import DeleteAccount from "./DeleteAccount";
 import { YourData } from "./ImpactChoice";
@@ -34,7 +34,7 @@ type Section = {
 };
 
 /** Her account, one row per kind of setting, in the order she is likely to need them. */
-const SECTIONS: Section[] = [
+const ALL_SECTIONS: Section[] = [
   { slug: "dados", icon: UserRound, title: { en: "My details", pt: "Meus dados" }, hint: { en: "Name and e-mail", pt: "Nome e e-mail" } },
   { slug: "negocio", icon: Store, title: { en: "My business", pt: "Meu negócio" }, hint: { en: "Opening days and pay goal", pt: "Dias de funcionamento e meta" } },
   { slug: "lembretes", icon: Bell, title: { en: "Reminders", pt: "Lembretes" }, hint: { en: "Time and notifications", pt: "Horários e notificações" } },
@@ -44,6 +44,9 @@ const SECTIONS: Section[] = [
   { slug: "ajuda", icon: GraduationCap, title: { en: "Help and tutorial", pt: "Ajuda e tutorial" }, hint: { en: "Learn to use the diary", pt: "Aprenda a usar o diário" } },
   { slug: "idioma", icon: Languages, title: { en: "Language", pt: "Idioma" }, hint: { en: "English", pt: "Português" } },
 ];
+
+/** The assistant only sets the weekly tip, so it goes with it. */
+const SECTIONS = ALL_SECTIONS.filter((s) => !(WEEKLY_TIP_PARKED && s.slug === "assistente"));
 
 const card = "space-y-3 rounded-xl border border-border bg-card p-4";
 
