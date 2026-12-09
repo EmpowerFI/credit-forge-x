@@ -18,7 +18,7 @@ import { DayNotes } from "./DayNotes";
 import {
   addDays, type AfterRecord, isoWeekday, longDay, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
   type GoalAfter, type HistoryEntry, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
-  type QuietReason, type SessionCounts, sessionsLabel, sessionsToDeliver,
+  type QuietReason, type SessionCounts, sessionsLabel, sessionsToDeliver, WEEKLY_TIP_PARKED,
 } from "./diary";
 
 interface LineDraft {
@@ -303,7 +303,7 @@ export default function Today() {
       </header>
 
       {me.data && <ImpactAsk profile={me.data} />}
-      {me.data && <AiNotice profile={me.data} />}
+      {me.data && !WEEKLY_TIP_PARKED && <AiNotice profile={me.data} />}
 
       <Card tour="add" labelledBy="record-title" className={isToday ? "" : "border-2 border-gold/50"}>
         <h2 id="record-title" className="font-heading text-lg font-semibold">
@@ -421,7 +421,7 @@ export default function Today() {
 
       {me.data && <ChallengeCard profile={me.data} today={today} days={week.data ?? []} />}
       <MonthCard />
-      <LatestReading today={today} />
+      {!WEEKLY_TIP_PARKED && <LatestReading today={today} />}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { localized, tr } from "../i18n";
 import LanguageSwitch from "../i18n/LanguageSwitch";
 import { DiaryLogo } from "./Brand";
-import { AGE_RANGES, type AgeRange, diary, diaryErrorText, type EnrolForm, type FromApp } from "./diary";
+import { AGE_RANGES, type AgeRange, diary, diaryErrorText, type EnrolForm, type FromApp, WEEKLY_TIP_PARKED } from "./diary";
 import { ImpactChoiceText } from "./ImpactChoice";
 
 const UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI",
@@ -60,14 +60,14 @@ function ConsentText() {
         pt: "Quantas participam e quantos dias registram, em grupos de pelo menos 5. Nunca o seu nome, nunca os seus números sozinhos.",
       }),
     },
-    {
+    ...(WEEKLY_TIP_PARKED ? [] : [{
       icon: Sparkles,
       title: { en: "AI writes your weekly reading.", pt: "A leitura da semana é escrita por IA." },
       body: tr({
         en: "Anthropic's AI receives your week's figures and your business sector, never your name, e-mail or city, and every number it writes is checked against yours. Prefer without AI? Turn it off under Reminders.",
         pt: "A IA da Anthropic recebe os valores da sua semana e o ramo do seu negócio, nunca seu nome, e-mail ou cidade, e cada número que ela escreve é conferido com os seus. Prefere sem IA? Desligue em Lembretes.",
       }),
-    },
+    }]),
     {
       icon: Bell,
       title: { en: "Reminders, only if you want them.", pt: "Lembretes, só se quiser." },

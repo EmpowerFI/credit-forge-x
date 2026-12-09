@@ -9,7 +9,7 @@ import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
 import { downloadCsv, monthCsv, monthCsvName } from "./monthCsv";
 import {
-  brl, cachedToday, categoryLabel, diary, PROFILE_KEY, sessionsLabel, sessionsToDeliver, diaryErrorText, goalProgress, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS,
+  brl, cachedToday, categoryLabel, diary, PROFILE_KEY, WEEKLY_TIP_PARKED, sessionsLabel, sessionsToDeliver, diaryErrorText, goalProgress, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS,
 } from "./diary";
 
 /**
@@ -63,7 +63,7 @@ export default function Reports() {
         )}
       </section>
 
-      <AllReadings />
+      {!WEEKLY_TIP_PARKED && <AllReadings />}
     </div>
   );
 }

@@ -27,8 +27,19 @@ async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 /** The react-query key of her profile, under which every diary query sits. */
 export const PROFILE_KEY = ["diary", "profile"] as const;
 
+/**
+ * The weekly AI tip is parked (founder's decision, 09/12/2026). Nothing shows
+ * it, nothing asks for it (so no week is sent to the AI), and nothing promises
+ * it: not Hoje, Relatórios, the assistant's settings, the tour or the consent.
+ * A build-time constant, like BILLING_PARKED, so no environment can be
+ * misconfigured into showing it. The readings already written, the switch
+ * and the diary-reading function stay as they are: setting this to false
+ * brings everything back.
+ */
+export const WEEKLY_TIP_PARKED = true;
+
 /** The consent wording's version, recorded with her enrolment. Change it whenever CONSENT changes. */
-export const CONSENT_TEXT_VERSION = "web-2026-12d";
+export const CONSENT_TEXT_VERSION = WEEKLY_TIP_PARKED ? "web-2026-12e" : "web-2026-12d";
 
 /**
  * The wordings that already asked whether to count her business in the
@@ -37,9 +48,10 @@ export const CONSENT_TEXT_VERSION = "web-2026-12d";
  * reason. "web-2026-12b" only drops the voice paragraph (voice left the diary);
  * "web-2026-12c" sets the same points as titled items, and says she deletes
  * her account herself, under Reminders. "web-2026-12d" adds the AI that writes
- * the weekly reading.
+ * the weekly reading. "web-2026-12e" is "web-2026-12c" again, while the weekly
+ * tip is parked.
  */
-export const IMPACT_ASKED_IN = ["web-2026-12", "web-2026-12b", "web-2026-12c", "web-2026-12d"];
+export const IMPACT_ASKED_IN = ["web-2026-12", "web-2026-12b", "web-2026-12c", "web-2026-12d", "web-2026-12e"];
 
 /** The wordings that already tell her the weekly reading is written by AI. Anyone else is told once, on Hoje. */
 export const AI_TOLD_IN = ["web-2026-12d"];
