@@ -1,7 +1,7 @@
 # The diary's next four features — plan
 
 **Source:** founder's brief, 9 Dec 2026.
-**Status, 9 Dec:** the founder accepted every recommendation (D1–D9 as below). Feature 4 is built on branch `feat/diary-month-csv`, tested locally and not yet on staging.
+**Status, 9 Dec:** the founder accepted every recommendation (D1–D9 as below). Feature 4 is built on branch `feat/diary-month-csv` (PR #214), tested locally and applied to **dev** for the founder's test; not yet in prod.
 
 | # | Feature | Size | Depends on |
 |---|---|---|---|
@@ -25,10 +25,10 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 | Stage | Where | What proves it |
 |---|---|---|
 | **Develop** | local stack (`npx supabase start --workdir platform`) | the pgTAP suite and `vitest`; `scripts/platform/fresh-install-run.sh` for ordering |
-| **Test** | staging `tfjxvliinkhlimxfrkpr`, plus a Vercel **preview** of the site with `VITE_DIARY_SUPABASE_*` pointed at staging | the founder runs the feature end to end with a test account; the test script for each feature is below |
-| **Production** | `efylyaroluqatqmtuuml`, the production site | merge to `main`, `db push` to prod, functions deployed, smoke check |
+| **Test** | dev `boivrcjvsnrmzbregavl`, plus the branch's Vercel **preview** on `empowerfi-seeker-dev`, whose `VITE_DIARY_SUPABASE_*` already point at dev | the founder runs the feature end to end with a test account; the test script for each feature is below |
+| **Production** | `efylyaroluqatqmtuuml`, the production site | `scripts/platform/apply-credit-migrations.sh` against prod (not `db push`), merge to `main`, functions deployed, smoke check |
 
-**Before the first feature: check that staging carries the same platform migrations as prod.** Staging got 28 users and the dispatcher in August, but nothing here shows the diary migrations of Nov–Dec reached it. Run `supabase migration list` against staging and prod; any gap is pushed to staging first.
+**Checked 9 Dec: the test database is dev, not staging.** Staging (`tfjxvliinkhlimxfrkpr`) has no diary at all. Dev and prod both record the platform's 201 migrations up to `20270126000000` in `credit_migrations.schema_migrations`, so they match. The platform never uses `db push`: `supabase_migrations` belongs to the mobile app's repo, and `apply-credit-migrations.sh` applies the platform's migrations and records them with their checksum. Before each feature, compare `credit_migrations` on dev and prod; any gap goes to dev first.
 
 **One rule for every migration:** additive and reversible within the release. Add the new column or table and backfill it, ship the code that uses it, and only drop the old path in a later release.
 
@@ -57,7 +57,7 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 - vitest: the formatter, covering accents, `;` inside a description, negative amounts and voided lines.
 - pgTAP: refused for a month that does not count, refused for another woman's business, and the rows equal `journal_dre` for the month.
 
-**Test script (staging):** a test account records a full month (seeded), downloads it, and opens it in Excel and Google Sheets. A month one week short shows the reason instead of the button.
+**Test script (dev):** a test account records a full month (seeded), downloads it, and opens it in Excel and Google Sheets. A month one week short shows the reason instead of the button.
 
 ---
 
@@ -91,7 +91,7 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 - pgTAP: the backfill gives every woman exactly one business; lines never cross businesses; a campaign day counts per D3; RLS refuses another woman's business.
 - vitest: the switcher, and a single business showing no switcher.
 
-**Test script (staging):** an existing account sees no change. Add a second business, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
+**Test script (dev):** an existing account sees no change. Add a second business, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
 
 ---
 
@@ -132,7 +132,7 @@ Personal movements are discarded, never stored. Only what she confirms becomes a
 - vitest: OFX and each CSV adapter against real anonymised sample files (collect 2–3 per bank from the team's own accounts), the dedupe and the category guesses.
 - pgTAP: a backdated line without an import is refused; a statement day counts per D7 and is labelled; another woman's import is refused.
 
-**Test script (staging):** upload a real OFX and a CSV. Confirm 10 movements across 5 past days, mark 3 as personal, and check that those 3 appear nowhere. The 5 days show as kept, and the campaign view separates them.
+**Test script (dev):** upload a real OFX and a CSV (with test data only: dev is not for real statements). Confirm 10 movements across 5 past days, mark 3 as personal, and check that those 3 appear nowhere. The 5 days show as kept, and the campaign view separates them.
 
 ---
 
@@ -178,7 +178,7 @@ Personal movements are discarded, never stored. Only what she confirms becomes a
   - RLS refuses reading another woman's lists.
 - vitest: the ranking, and the cards without a contact button.
 
-**Test script (staging):** three test accounts in two cities fill complementary lists. Each sees the expected matches in the right order. WhatsApp appears only for the one that allowed it, and reporting one sends it to the console.
+**Test script (dev):** three test accounts in two cities fill complementary lists. Each sees the expected matches in the right order. WhatsApp appears only for the one that allowed it, and reporting one sends it to the console.
 
 ---
 
