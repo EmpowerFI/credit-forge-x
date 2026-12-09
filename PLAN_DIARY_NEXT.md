@@ -1,0 +1,205 @@
+# The diary's next four features — plan
+
+**Source:** founder's brief, 9 Dec 2026.
+**Status, 9 Dec:** the founder accepted every recommendation (D1–D9 as below). Feature 4 is built on branch `feat/diary-month-csv`, tested locally and not yet on staging.
+
+| # | Feature | Size | Depends on |
+|---|---|---|---|
+| 4 | Download the month as `.csv` | S (2–3 days) | — |
+| 3 | More than one business | L (2–3 weeks) | — |
+| 2 | Bank statement upload pre-fills the diary | L (2–3 weeks) | 3 |
+| 1 | Business matching, with WhatsApp contact by consent | M–L (2 weeks) | 3 |
+
+**Recommended order: 4 → 3 → 2 → 1.**
+
+- **4 goes first.** It is small, touches nothing structural and ships value this month.
+- **3 goes next because 1, 2 and 4 all attach to *a business*.** Built before it, each would key on the woman and need redoing.
+- **2 comes before 1** because it feeds the habit the campaigns measure. Matching needs a critical mass of women in the same city or sector, which 12–55 women do not make yet.
+
+---
+
+## 0 · How every feature travels: dev → test → production
+
+The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives in `platform/supabase/migrations`, and its functions in `platform/supabase/functions`.
+
+| Stage | Where | What proves it |
+|---|---|---|
+| **Develop** | local stack (`npx supabase start --workdir platform`) | the pgTAP suite and `vitest`; `scripts/platform/fresh-install-run.sh` for ordering |
+| **Test** | staging `tfjxvliinkhlimxfrkpr`, plus a Vercel **preview** of the site with `VITE_DIARY_SUPABASE_*` pointed at staging | the founder runs the feature end to end with a test account; the test script for each feature is below |
+| **Production** | `efylyaroluqatqmtuuml`, the production site | merge to `main`, `db push` to prod, functions deployed, smoke check |
+
+**Before the first feature: check that staging carries the same platform migrations as prod.** Staging got 28 users and the dispatcher in August, but nothing here shows the diary migrations of Nov–Dec reached it. Run `supabase migration list` against staging and prod; any gap is pushed to staging first.
+
+**One rule for every migration:** additive and reversible within the release. Add the new column or table and backfill it, ship the code that uses it, and only drop the old path in a later release.
+
+**Feature flags.** Each feature ships dark behind a build-time flag in `src/app/diary/` (the `COMPOSER_PARKED` / `BILLING_PARKED` pattern). Production then gets the schema before the founder turns the screen on.
+
+---
+
+## 4 · The month as a spreadsheet (`.csv`)
+
+**What she gets.** On **Reports**, under a month she has recorded, a button *Baixar planilha (.csv)*. The file opens in Excel, Google Sheets and Numbers.
+
+**Built (9 Dec):** `diary_month_export` (migration `20270127000000`, pgTAP `diary_month_export.test.sql`, 16 tests), `src/app/diary/monthCsv.ts` (7 vitest tests) and the button on Reports.
+
+**Who gets it: "registered the month" is the rule that already exists.** `journal_month_status` counts a month when no calendar week in it is missing more than one day. Days off and "no activity" days count. The same rule closes the month for the credit engine, so one definition serves both. While the month is still open, or it falls short, the button is replaced by one line saying why and how many days are missing. **D1 (accepted):** this rule, with one addition from the founder's 06/12 decision (20270126): a day her business does not open counts as filled. The month must also have ended, with at least one day recorded.
+
+**Enforced on the server.** A new `diary_month_export(p_period, p_business_id)` checks the rule and returns the rows. The browser only formats them, so hiding a button is not the gate.
+
+**The file**
+
+- **Format.** UTF-8 with a BOM, `;` as the separator, decimal comma and `dd/mm/aaaa` dates. This is what a Brazilian Excel opens without the import wizard. `.csv` it is, not `.xlsx`: one less dependency, and it opens everywhere.
+- **Columns:** Data · Tipo (Venda/Gasto) · Descrição · Categoria · Forma de pagamento · Valor (R$) · Parcela · Vencimento · Situação (ativa/anulada) · Origem (anotada/extrato — after 2).
+- **Summary.** The month's summary (sold, spent, salary, what was left) goes in a second file, or as rows at the end. **D2:** prefer one file with summary rows at the end, since a woman opens one file.
+- **File name:** `empowerfi-<negocio>-<aaaa-mm>.csv`.
+
+**Tests**
+- vitest: the formatter, covering accents, `;` inside a description, negative amounts and voided lines.
+- pgTAP: refused for a month that does not count, refused for another woman's business, and the rows equal `journal_dre` for the month.
+
+**Test script (staging):** a test account records a full month (seeded), downloads it, and opens it in Excel and Google Sheets. A month one week short shows the reason instead of the button.
+
+---
+
+## 3 · More than one business
+
+**Today:** one person is one `entrepreneurs` row (`profile_id` is unique). Lines (`journal_entries`), days (`journal_days`), months (`checkins`, `month_snapshots`), open days, the salary and the campaign all hang off it.
+
+**Shape.** A new `public.businesses` table holds `id`, `entrepreneur_id`, `name`, `sector_slug`, `open_days`, `created_at` and `archived_at`. Every existing woman gets one business, backfilled from `entrepreneurs.business_sector`. `journal_entries` and `journal_days` gain `business_id` (backfilled, then `not null`). The key of `journal_days` becomes `(business_id, day)`.
+
+**What belongs to the business, and what to her.** This is the decision that sizes the work:
+
+| Per business | Per woman |
+|---|---|
+| sales and expenses, categories, payment methods | her identity, consent, sign-in |
+| open days and days off | reminders (one notification, not one per business) |
+| the month's report, the `.csv`, the month status | campaigns and rewards (**D3**) |
+| sector (drives the match lists in 1) | her monthly salary (**D4**) |
+
+- **D3 · Campaign days.** Is a day kept when *any* of her businesses recorded it, or must *each* record it? **Recommended: any.** The campaign rewards the woman's habit, and asking for two diaries a day doubles the effort of the women with the most on their plate.
+- **D4 · Salary.** Is it one salary for the woman, split across businesses, or one per business? **Recommended: one per business.** "What was left" per business is only honest if each carries the pay it costs her; she can leave it empty on the smaller one.
+- **D5 · Credit readiness.** The credit engine reads one entrepreneur's months. Should a lender see each business apart or consolidated? **Recommended for now: the first business feeds readiness, and the others are diary-only.** Revisit when a real loan needs it.
+
+**UI**
+- A business switcher at the top of Today, History and Reports. It shows only when she has more than one business, so the single-business women see no change.
+- *Adicionar outro negócio* lives in Reminders, which becomes *Ajustes*.
+- An archived business keeps its history and reports and is never deleted. Deleting the account still deletes everything.
+
+**Migration risk.** This touches the functions every screen calls (`diary_record`, `diary_history`, `diary_month`, `journal_dre`, `journal_month_status`, the campaign's `campaign_on_track`, `reward_*`). Each gains an optional `p_business_id`; when it is omitted, the function uses her first business. Old clients keep working through the release.
+
+**Tests**
+- pgTAP: the backfill gives every woman exactly one business; lines never cross businesses; a campaign day counts per D3; RLS refuses another woman's business.
+- vitest: the switcher, and a single business showing no switcher.
+
+**Test script (staging):** an existing account sees no change. Add a second business, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
+
+---
+
+## 2 · A bank statement pre-fills the diary
+
+**What she does.** *Importar extrato* on Today: she chooses the file and the business. The diary lists each movement as a suggestion (date, amount, description). For each one she confirms:
+- business or personal,
+- sale or expense (pre-set from the sign of the amount),
+- the category (pre-set when the description makes it obvious: *maquininha*, *iFood*, *aluguel*…).
+
+Personal movements are discarded, never stored. Only what she confirms becomes a line.
+
+**Formats, in order of value:**
+
+1. **OFX.** Most Brazilian banks export it, and it is one standard. Parsed **in the browser**, so the full statement never reaches our servers.
+2. **CSV,** one adapter per bank (Nubank, Inter, Itaú, Banco do Brasil, Caixa, Bradesco, Mercado Pago, PagBank). Also parsed in the browser.
+3. **PDF,** what most women actually download, and the hardest. Reading it needs the AI on the server. **D6:** offer PDF reading with AI under the same opt-in as the weekly tip, which never sends her name, e-mail or city. The PDF is not kept after reading.
+
+**Days count backwards: the rule this changes.** Today a day can be written only today or tomorrow (`a_day_is_written_on_the_day`, 20261112). The brief asks that each past day she confirms from a statement counts as a recorded day. That is a deliberate change to what a "kept day" means, and campaigns pay a reward for keeping 30 of them. A statement uploaded on day 28 could keep 28 days at once.
+
+- **D7 · Statement days in a paid campaign.** **Recommended:** they count, as the brief asks, with three guards:
+  - only days inside the campaign period, and never before she joined it;
+  - each day records its origin (`journal_days.source = 'statement'`);
+  - the sponsor view shows *days written on the day* and *days confirmed from a statement* apart.
+
+  That way the sponsor sees what it is paying for and nothing is hidden. The alternative, counting them in reports but not for rewards, is safer for the sponsor but goes against the brief.
+- **Duplicates.** A movement matching a line she already wrote (same day, same amount, same direction) is shown as *já anotado* and skipped by default.
+- **Pix descriptions carry other people's names.** The description is shown to her while she confirms. Only the category and amount are stored, plus a description she may edit. Third parties' names are not kept (LGPD minimisation).
+
+**Shape**
+- `statement_imports` holds `id`, `business_id`, `format`, `bank`, `period_from`, `period_to`, `lines_suggested`, `lines_confirmed` and `created_at`, with no file content.
+- Confirmed lines go through the same `diary_record` path with `source = 'statement'` and the movement's own date.
+- A new `diary_record_backdated` accepts a past date **only** with an import id.
+
+**Later, not now:** Open Finance (Pluggy/Belvo) reads the account directly with consent. It is the real end state, but it brings a contract, a cost per connection and a regulated consent flow. Uploading proves whether women want this first.
+
+**Tests**
+- vitest: OFX and each CSV adapter against real anonymised sample files (collect 2–3 per bank from the team's own accounts), the dedupe and the category guesses.
+- pgTAP: a backdated line without an import is refused; a statement day counts per D7 and is labelled; another woman's import is refused.
+
+**Test script (staging):** upload a real OFX and a CSV. Confirm 10 movements across 5 past days, mark 3 as personal, and check that those 3 appear nowhere. The 5 days show as kept, and the campaign view separates them.
+
+---
+
+## 1 · Business matching
+
+**What she does.** In a new **Conexões** tab she picks, from a list, **what she offers** and **what she is looking for**. The diary then shows women whose offer meets her search, and the other way round. Each match shows the business name, the city and what fits, and never her full name or address. A *Conversar no WhatsApp* button appears **only if the other woman allowed it**.
+
+**The lists.** One catalogue, `match_options`, holds `slug`, `label_pt`, `label_en`, `kind` (offer/interest/both) and `sectors[]`. Each woman sees the options for her business's sector first, then the general ones. Examples:
+- fornecedor de matéria-prima ou embalagem
+- revenda e consignação
+- parceria de divulgação
+- entrega
+- foto de produto
+- costura sob encomenda
+- espaço compartilhado
+- contabilidade/MEI
+
+**D8:** the founder writes or approves the first list (about 30 options) and the sector mapping.
+- **Sector as a slug.** Today signup stores the sector *label*, as free text when not listed. Store the `diary_categories` slug in `businesses.sector_slug`. Free text maps to "general".
+
+**The match.**
+- **Ranking:** mutual (she offers what the other wants and the other way round) first, then one-way. Within each, the same city, then the same state, then the rest of Brazil.
+- **Computed by a database function on read.** At this size, no batch job.
+- **Cooling the list.** At most 20 matches shown, and a woman she hid never returns.
+
+**Contact by consent.**
+- `match_profiles` holds `business_id`, `visible`, `whatsapp_ok` and `whatsapp_e164`, with the number confirmed at opt-in. The app's `users.phone` pre-fills it, and she can change it.
+- **Defaults:** `visible` is on once she fills the lists, and WhatsApp is **off** until she turns it on.
+- The `wa.me/<number>?text=…` link is built **on the server** and returned only for a match whose owner allowed it. The number never travels for women who did not.
+- A pre-filled message: *Oi! Vi seu negócio no EmpowerFI Conexões…*
+
+**Safety: a directory of women's phone numbers is a target.**
+- Rate limit: at most N contacts revealed per day.
+- *Denunciar* and *Ocultar* on every card. Reports go to the admin console's moderation queue in `empowerfi-dashboard`, which already has reinstate/ban.
+- Turning WhatsApp off removes the number at once.
+- **D9:** visible only to women who also joined Conexões (recommended), or to every diary user.
+
+**Tests**
+- pgTAP:
+  - a match never returns a number when `whatsapp_ok` is false;
+  - a hidden woman never returns;
+  - the rate limit holds;
+  - RLS refuses reading another woman's lists.
+- vitest: the ranking, and the cards without a contact button.
+
+**Test script (staging):** three test accounts in two cities fill complementary lists. Each sees the expected matches in the right order. WhatsApp appears only for the one that allowed it, and reporting one sends it to the console.
+
+---
+
+## What touches the admin console (`empowerfi-dashboard`)
+
+- **2:** the sponsor view (`impact_live`) splits *written on the day* from *from a statement*. The RPC change is in this repo; the view is in the console.
+- **1:** reported Conexões profiles join the moderation queue. A ban also hides her from Conexões.
+- **3:** the analytics page counts businesses as well as women.
+
+---
+
+## Decisions for the founder
+
+| | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| D1 | What "registered the month" means for the `.csv` | `journal_month_status` (no week missing more than one day) | 4 |
+| D2 | Summary in the same file or a second | same file, rows at the end | 4 |
+| D3 | A campaign day with several businesses | kept if *any* business recorded it | 3 |
+| D4 | Salary per woman or per business | per business | 3 |
+| D5 | Credit readiness with several businesses | the first business; the others diary-only | 3 |
+| D6 | PDF statements through the AI | yes, under the AI opt-in; PDF not kept | 2 |
+| D7 | Statement days in a paid campaign | count, inside the period, labelled and shown apart to the sponsor | 2 |
+| D8 | The first list of offers and interests | founder writes or approves about 30 | 1 |
+| D9 | Who sees Conexões profiles | only women who joined Conexões | 1 |

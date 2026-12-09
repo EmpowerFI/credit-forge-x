@@ -1,12 +1,13 @@
 import { type ReactNode, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { ChevronDown, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
+import { downloadCsv, monthCsv, monthCsvName } from "./monthCsv";
 import {
   brl, cachedToday, categoryLabel, diary, PROFILE_KEY, sessionsLabel, sessionsToDeliver, diaryErrorText, goalProgress, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS,
 } from "./diary";
@@ -57,6 +58,7 @@ export default function Reports() {
               <ChevronDown className={`transition-transform ${detailed ? "rotate-180" : ""}`} aria-hidden="true" />
             </Button>
             {detailed && <div id="statement-detail"><Statement s={s} /></div>}
+            <MonthDownload period={s.period} complete={s.complete} />
           </>
         )}
       </section>
@@ -64,6 +66,42 @@ export default function Reports() {
       <AllReadings />
     </div>
   );
+}
+
+/**
+ * The month as a spreadsheet (.csv), for a month she registered. The server
+ * decides (diary_month_export): the month has ended and no week is missing
+ * more than one day, a day her business does not open not being missing. When
+ * it says no, she reads why instead of a button.
+ */
+function MonthDownload({ period, complete }: { period: string; complete: boolean }) {
+  const x = useQuery({ queryKey: ["diary", "history", "export", period], queryFn: () => diary.monthExport(period), enabled: complete });
+  const note = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>;
+
+  if (!complete) {
+    return note(tr({
+      en: "This month's spreadsheet (.csv) is ready once the month ends, if no week has more than one day left blank.",
+      pt: "A planilha (.csv) deste mês fica pronta quando ele terminar, se nenhuma semana tiver mais de um dia em branco.",
+    }));
+  }
+  if (x.isLoading) return <Skeleton className="h-12 w-full rounded-lg" />;
+  if (x.error) return note(diaryErrorText(x.error));
+  const d = x.data;
+  if (!d) return null;
+  if (d.status === "ok") {
+    return (
+      <Button variant="outline" className="h-12 w-full bg-card hover:bg-secondary hover:text-foreground"
+        onClick={() => downloadCsv(monthCsvName(d.period), monthCsv(d))}>
+        <Download aria-hidden="true" />
+        {tr({ en: "Download spreadsheet (.csv)", pt: "Baixar planilha (.csv)" })}
+      </Button>
+    );
+  }
+  if (d.recorded === 0) return note(tr({ en: "No day was recorded this month, so there is no spreadsheet.", pt: "Nenhum dia foi anotado neste mês, então não há planilha." }));
+  return note(tr({
+    en: `The spreadsheet is for a registered month: no week with more than one day left blank. This month, ${d.weeks_short} ${d.weeks_short === 1 ? "week was" : "weeks were"} short.`,
+    pt: `A planilha é para o mês registrado: nenhuma semana com mais de um dia em branco. Neste mês, ${d.weeks_short} ${d.weeks_short === 1 ? "semana ficou" : "semanas ficaram"} com mais.`,
+  }));
 }
 
 /** "1 a 2 de dezembro", or the whole month once it is over. */

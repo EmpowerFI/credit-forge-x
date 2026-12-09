@@ -362,6 +362,7 @@ export const diary = {
   sessionUndo: (day: string) => call<SessionCounts>("diary_session_undo", { p_day: day }),
   month: () => call<MonthSoFar>("diary_month"),
   statement: (period?: string) => call<MonthStatement>("diary_month_statement", period ? { p_period: period } : {}),
+  monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period }),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents }),
   setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days }),
   setAiReading: (on: boolean) => call<boolean>("diary_ai_reading_set", { p_on: on }),
@@ -400,6 +401,38 @@ export interface MonthSoFar {
 export interface OnTerms { lines: number; total_cents: number; in_month_cents: number; later_cents: number }
 
 /** One month as a statement (diary_month_statement): the same money as "Seu mês", laid out like a DRE. */
+/**
+ * A month to download (diary_month_export, 20270127). The server decides: "ok"
+ * only for a month that has ended, with no week missing more than one day (a
+ * day her business does not open is not missing). Only "ok" carries lines.
+ */
+export interface MonthExport {
+  period: string;
+  first_day: string;
+  last_day: string;
+  status: "ok" | "not_ended" | "not_kept";
+  days: number;
+  recorded: number;
+  closed: number;
+  missing: number;
+  worst_week_missing: number;
+  weeks_short: number;
+  lines?: ExportLine[];
+  quiet_days?: string[];
+  summary?: MonthStatement;
+}
+
+export interface ExportLine {
+  day: string;
+  kind: "sale" | "expense";
+  category: Category | null;
+  payment_method: PaymentMethod;
+  amount_cents: number;
+  installments: number;
+  due_on: string | null;
+  sessions: number | null;
+}
+
 export interface MonthStatement {
   period: string;
   first_day: string;
