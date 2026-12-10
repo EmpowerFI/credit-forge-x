@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { diaryClosed, useDiarySession } from "./db";
 import { diary, diaryErrorText, type DiaryProfile, markTourSeen, PROFILE_KEY, tourSeen } from "./diary";
 import { Tour } from "./Tour";
+import { BusinessProvider } from "./business";
 import { TOUR, TourContext } from "./tour-steps";
 import { useDiaryUpdate } from "./update";
 import { Avatar, DiaryLogo } from "./Brand";
@@ -146,6 +147,7 @@ function Layout({ name, userId }: { name: string; userId: string }) {
     </NavLink>
   );
   return (
+    <BusinessProvider userId={userId}>
     <TourContext.Provider value={tour}>
       <header className="sticky top-0 z-10 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-md items-center justify-between gap-3 px-4">
@@ -186,5 +188,6 @@ function Layout({ name, userId }: { name: string; userId: string }) {
       </nav>
       {touring && <Tour steps={TOUR} onClose={endTour} />}
     </TourContext.Provider>
+    </BusinessProvider>
   );
 }

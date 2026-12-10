@@ -71,8 +71,8 @@ create function pg_temp.as_user(p_uid uuid) returns void language sql as $$
 $$;
 
 -- ------------------------------------------------------------------ the gate
-select ok(not has_function_privilege('anon', 'public.diary_month_export(text)', 'execute'), 'anon cannot export');
-select ok(has_function_privilege('authenticated', 'public.diary_month_export(text)', 'execute'), 'a signed-in woman can ask');
+select ok(not has_function_privilege('anon', 'public.diary_month_export(text, uuid)', 'execute'), 'anon cannot export');
+select ok(has_function_privilege('authenticated', 'public.diary_month_export(text, uuid)', 'execute'), 'a signed-in woman can ask');
 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000e7a1');
 set local role authenticated;

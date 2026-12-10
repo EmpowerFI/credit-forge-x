@@ -6,14 +6,15 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { tr } from "../i18n";
 import {
-  AI_TOLD_IN, diary, diaryErrorText, type DiaryProfile, IMPACT_ASKED_IN, openDaysOf, PROFILE_KEY, WEEKDAYS, weekdayLetters, weekdayNames,
+  AI_TOLD_IN, BUSINESSES_KEY, diary, diaryErrorText, type DiaryProfile, IMPACT_ASKED_IN, openDaysOf, PROFILE_KEY, WEEKDAYS, weekdayLetters, weekdayNames,
 } from "./diary";
 
 /**
  * "Em que dias seu negócio abre?": the base of her week. Each tap saves; the
- * last open day cannot be taken away.
+ * last open day cannot be taken away. For the business on screen (20270128):
+ * the first one's days are her profile's.
  */
-export function OpenDays({ profile }: { profile: DiaryProfile }) {
+export function OpenDays({ profile }: { profile: { open_days?: number[] | null } }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +32,7 @@ export function OpenDays({ profile }: { profile: DiaryProfile }) {
     try {
       await diary.setOpenDays([...next].sort());
       await queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
+      await queryClient.invalidateQueries({ queryKey: BUSINESSES_KEY });
     } catch (e) {
       setError(diaryErrorText(e));
     } finally {

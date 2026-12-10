@@ -100,7 +100,8 @@ export function ChallengeCard({ profile, today, days }: { profile: DiaryProfile;
  */
 export default function Journey() {
   const me = useQuery({ queryKey: [...PROFILE_KEY, "reminders"], queryFn: diary.profile });
-  const week = useQuery({ queryKey: ["diary", "history", 7], queryFn: () => diary.history(7) });
+  // Her days, whichever business kept them (20270128).
+  const week = useQuery({ queryKey: ["diary", "history", "her", 7], queryFn: () => diary.herDays(7) });
   const profile = me.data;
   const { inCampaign, reward: r, loading } = useCampaignReward(profile);
 

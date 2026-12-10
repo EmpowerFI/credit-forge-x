@@ -13,6 +13,9 @@ import LanguageSwitch from "../i18n/LanguageSwitch";
 import { diaryDb, useDiarySession } from "./db";
 import { brl, diary, diaryErrorText, type DiaryProfile, MONTH_KEY, NEED_QUESTION, PROFILE_KEY, WEEKLY_TIP_PARKED } from "./diary";
 import { AiReadingSwitch, OpenDays } from "./BusinessWeek";
+import { BusinessSwitcher } from "./business";
+import { useBusiness } from "./businessState";
+import { BusinessList } from "./Businesses";
 import DeleteAccount from "./DeleteAccount";
 import { YourData } from "./ImpactChoice";
 import { InstallSteps } from "./Install";
@@ -36,7 +39,7 @@ type Section = {
 /** Her account, one row per kind of setting, in the order she is likely to need them. */
 const ALL_SECTIONS: Section[] = [
   { slug: "dados", icon: UserRound, title: { en: "My details", pt: "Meus dados" }, hint: { en: "Name and e-mail", pt: "Nome e e-mail" } },
-  { slug: "negocio", icon: Store, title: { en: "My business", pt: "Meu negócio" }, hint: { en: "Opening days and pay goal", pt: "Dias de funcionamento e meta" } },
+  { slug: "negocio", icon: Store, title: { en: "My businesses", pt: "Meus negócios" }, hint: { en: "Businesses, opening days and pay goal", pt: "Negócios, dias de funcionamento e meta" } },
   { slug: "lembretes", icon: Bell, title: { en: "Reminders", pt: "Lembretes" }, hint: { en: "Time and notifications", pt: "Horários e notificações" } },
   { slug: "instalar", icon: Smartphone, title: { en: "Install the app", pt: "Instalar aplicativo" }, hint: { en: "Add to the home screen", pt: "Adicionar à tela inicial" } },
   { slug: "privacidade", icon: ShieldCheck, title: { en: "Privacy and data", pt: "Privacidade e dados" }, hint: { en: "Sharing and your account", pt: "Compartilhamento e sua conta" } },
@@ -186,10 +189,19 @@ function Details({ profile, email }: { profile: DiaryProfile; email: string }) {
 function Business({ profile }: { profile: DiaryProfile }) {
   const month = useQuery({ queryKey: MONTH_KEY, queryFn: diary.month });
   const [editing, setEditing] = useState(false);
+  const { all, current } = useBusiness();
   const need = month.data?.monthly_need_cents ?? null;
   return (
     <div className="space-y-4">
-      <OpenDays profile={profile} />
+      {/* Each business opens on its own days and pays her its own goal (20270128):
+          the one chosen on Today comes first; her list follows. */}
+      {all.length > 1 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">{tr({ en: "Settings of:", pt: "Ajustes de:" })}</p>
+          <BusinessSwitcher />
+        </div>
+      )}
+      <OpenDays profile={current ?? profile} />
       <section className={card} aria-labelledby="goal-title">
         <h2 id="goal-title" className="font-heading text-lg font-semibold">{tr({ en: "My pay goal", pt: "Minha meta de remuneração" })}</h2>
         <p className="text-sm text-muted-foreground">{tr(NEED_QUESTION)}</p>
@@ -208,6 +220,7 @@ function Business({ profile }: { profile: DiaryProfile }) {
           })}
         </p>
       </section>
+      <BusinessList />
     </div>
   );
 }

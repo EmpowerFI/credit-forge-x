@@ -88,7 +88,13 @@ function cell(value: string | number | null | undefined, sep: string): string {
   return s.includes(sep) || s.includes('"') || s.includes("\n") || s.includes("\r") ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export const monthCsvName = (period: string) => `empowerfi-diario-${period}.csv`;
+/** The file's name; with more than one business, the business's name goes in it too. */
+export const monthCsvName = (period: string, business?: string) => {
+  const slug = (business ?? "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return slug ? `empowerfi-diario-${slug}-${period}.csv` : `empowerfi-diario-${period}.csv`;
+};
 
 /** Saves the file on her phone or computer. */
 export function downloadCsv(name: string, content: string) {
