@@ -15,6 +15,8 @@ import { Card, Money } from "./ui";
 import { LatestReading } from "./Reading";
 import { tr } from "../i18n";
 import { DayNotes } from "./DayNotes";
+import { BusinessSwitcher } from "./business";
+import { useBusiness } from "./businessState";
 import {
   addDays, type AfterRecord, isoWeekday, longDay, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
   type GoalAfter, type HistoryEntry, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
@@ -51,20 +53,21 @@ const MAX_LINES = 20;
 // What she noted and has not recorded yet, kept on this phone per day, so a
 // reload or a call in the middle does not lose it. Storage may be refused
 // (private mode); then it simply lives in memory.
-const pendingKey = (day: string) => `empowerfi-diary-pending:${day}`;
-function loadPending(day: string): Noted[] {
+// A business other than her first keeps its notes apart (20270128); the first keeps the key it always had.
+const pendingKey = (day: string, scope: string) => (scope ? `empowerfi-diary-pending:${scope}:${day}` : `empowerfi-diary-pending:${day}`);
+function loadPending(day: string, scope: string): Noted[] {
   try {
-    const raw = localStorage.getItem(pendingKey(day));
+    const raw = localStorage.getItem(pendingKey(day, scope));
     const list = raw ? (JSON.parse(raw) as Noted[]) : [];
     return Array.isArray(list) ? list.filter((l) => l && typeof l.amount_cents === "number").slice(0, MAX_LINES) : [];
   } catch {
     return [];
   }
 }
-function savePending(day: string, list: Noted[]) {
+function savePending(day: string, scope: string, list: Noted[]) {
   try {
-    if (list.length) localStorage.setItem(pendingKey(day), JSON.stringify(list));
-    else localStorage.removeItem(pendingKey(day));
+    if (list.length) localStorage.setItem(pendingKey(day, scope), JSON.stringify(list));
+    else localStorage.removeItem(pendingKey(day, scope));
   } catch {
     // Memory only.
   }
@@ -102,21 +105,34 @@ const toDraft = (l: Line): LineDraft => ({
  * phone, and not yet recorded, still wait for "Revisar e registrar".
  */
 export default function Today() {
+  const { current, active, select } = useBusiness();
+  // Nothing new goes into an archived business: Hoje opens one she can record in.
+  const fallback = current?.archived ? (active.find((b) => b.is_first) ?? active[0]) : undefined;
+  useEffect(() => {
+    if (fallback) select(fallback.id);
+  }, [fallback, select]);
+  // Each business has its own day on screen and its own notes not yet recorded.
+  const scope = current && !current.is_first ? current.id : "";
+  return <TodayFor key={scope} scope={scope} />;
+}
+
+function TodayFor({ scope }: { scope: string }) {
+  const { current } = useBusiness();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const me = useQuery({ queryKey: [...PROFILE_KEY, "reminders"], queryFn: diary.profile });
   const today = me.data?.today ?? cachedToday(queryClient.getQueriesData({ queryKey: PROFILE_KEY }));
   const [day, setDay] = useState(today);
   const [mode, setMode] = useState<"ask" | "entry" | "review" | "done">("ask");
-  const [noted, setNoted] = useState<Noted[]>(() => loadPending(today));
+  const [noted, setNoted] = useState<Noted[]>(() => loadPending(today, scope));
   // The server's date arrives, or a new day comes in with the screen open: the
   // day she is on moves with it, unless she chose yesterday on purpose.
   useEffect(() => {
     if (day !== today && day !== addDays(today, -1)) {
       setDay(today);
-      setNoted(loadPending(today));
+      setNoted(loadPending(today, scope));
     }
-  }, [today, day]);
+  }, [today, day, scope]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AfterRecord | null>(null);
@@ -135,14 +151,16 @@ export default function Today() {
 
   const week = useQuery({ queryKey: ["diary", "history", 7], queryFn: () => diary.history(7) });
   const keptDay = week.data?.find((d) => d.day === day);
+  // Her days, whichever business kept them: the campaign's week.
+  const herWeek = useQuery({ queryKey: ["diary", "history", "her", 7], queryFn: () => diary.herDays(7) });
 
   const keep = (list: Noted[]) => {
     setNoted(list);
-    savePending(day, list);
+    savePending(day, scope, list);
   };
   const pickDay = (d: string) => {
     setDay(d);
-    setNoted(loadPending(d));
+    setNoted(loadPending(d, scope));
     setMode("ask");
     setError(null);
     window.scrollTo({ top: 0 });
@@ -165,7 +183,7 @@ export default function Today() {
     if (home === undefined || home === lastHome.current) return;
     lastHome.current = home;
     setDay(today);
-    setNoted(loadPending(today));
+    setNoted(loadPending(today, scope));
     restart();
     window.scrollTo({ top: 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -261,7 +279,7 @@ export default function Today() {
 
   if (mode === "done" && result) return <Done result={result} today={today} onMore={restart} />;
 
-  const openDays = openDaysOf(me.data);
+  const openDays = openDaysOf(current ?? me.data);
   const money = dayMoney(keptDay, 0);
   const isToday = day === today;
   const liveEntries = keptDay?.entries.filter((e) => !e.voided) ?? [];
@@ -301,6 +319,8 @@ export default function Today() {
         </h1>
         <p className="text-base">{tr({ en: "Shall we organise your day?", pt: "Vamos organizar seu dia?" })}</p>
       </header>
+
+      <BusinessSwitcher settings />
 
       {me.data && <ImpactAsk profile={me.data} />}
       {me.data && !WEEKLY_TIP_PARKED && <AiNotice profile={me.data} />}
@@ -419,7 +439,7 @@ export default function Today() {
         )}
       </Card>
 
-      {me.data && <ChallengeCard profile={me.data} today={today} days={week.data ?? []} />}
+      {me.data && <ChallengeCard profile={me.data} today={today} days={herWeek.data ?? []} />}
       <MonthCard />
       {!WEEKLY_TIP_PARKED && <LatestReading today={today} />}
     </div>

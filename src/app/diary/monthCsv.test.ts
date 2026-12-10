@@ -69,7 +69,8 @@ describe("monthCsv", () => {
     expect(() => monthCsv({ ...ok, status: "not_kept", lines: undefined, summary: undefined })).toThrow("month_not_exportable");
   });
 
-  it("names the file by month", () => {
+  it("names the file after the month, and the business when there is more than one", () => {
     expect(monthCsvName("2026-11")).toBe("empowerfi-diario-2026-11.csv");
+    expect(monthCsvName("2026-11", "Bolos da Cá & Filhas")).toBe("empowerfi-diario-bolos-da-ca-filhas-2026-11.csv");
   });
 });

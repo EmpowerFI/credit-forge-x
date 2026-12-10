@@ -8,6 +8,8 @@ import { tr } from "../i18n";
 import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
 import { downloadCsv, monthCsv, monthCsvName } from "./monthCsv";
+import { BusinessSwitcher } from "./business";
+import { businessLabel, useBusiness } from "./businessState";
 import {
   brl, cachedToday, categoryLabel, diary, PROFILE_KEY, WEEKLY_TIP_PARKED, sessionsLabel, sessionsToDeliver, diaryErrorText, goalProgress, methodLabel, type MonthStatement, type OnTerms, PAYMENT_METHODS,
 } from "./diary";
@@ -20,6 +22,7 @@ import {
  * 2026). The month counts money as "Seu mês" does, so the two agree.
  */
 export default function Reports() {
+  const { all, current } = useBusiness();
   const [period, setPeriod] = useState<string | undefined>(undefined);
   const [detailed, setDetailed] = useState(false);
   // Under ["diary", "history"]: whatever refreshes her days after a record refreshes this too.
@@ -28,8 +31,11 @@ export default function Reports() {
 
   return (
     <div className="space-y-4">
+      <BusinessSwitcher includeArchived />
       <div className="flex items-end justify-between gap-3">
-        <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "My business", pt: "Meu negócio" })}</h1>
+        <h1 className="font-heading text-2xl font-semibold leading-tight">
+          {all.length > 1 ? businessLabel(current) : tr({ en: "My business", pt: "Meu negócio" })}
+        </h1>
         {s && s.months.length > 1 && (
           <div>
             <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>
@@ -75,6 +81,7 @@ export default function Reports() {
  * it says no, she reads why instead of a button.
  */
 function MonthDownload({ period, complete }: { period: string; complete: boolean }) {
+  const { all, current } = useBusiness();
   const x = useQuery({ queryKey: ["diary", "history", "export", period], queryFn: () => diary.monthExport(period), enabled: complete });
   const note = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>;
 
@@ -91,7 +98,7 @@ function MonthDownload({ period, complete }: { period: string; complete: boolean
   if (d.status === "ok") {
     return (
       <Button variant="outline" className="h-12 w-full bg-card hover:bg-secondary hover:text-foreground"
-        onClick={() => downloadCsv(monthCsvName(d.period), monthCsv(d))}>
+        onClick={() => downloadCsv(monthCsvName(d.period, all.length > 1 ? businessLabel(current) : undefined), monthCsv(d))}>
         <Download aria-hidden="true" />
         {tr({ en: "Download spreadsheet (.csv)", pt: "Baixar planilha (.csv)" })}
       </Button>

@@ -27,6 +27,44 @@ async function call<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 /** The react-query key of her profile, under which every diary query sits. */
 export const PROFILE_KEY = ["diary", "profile"] as const;
 
+/** Her businesses (20270128). Not under "history": switching business does not refetch the list. */
+export const BUSINESSES_KEY = ["diary", "businesses"] as const;
+
+/** What a business is: each of hers has its own (20270128). Only the first may go unnamed. */
+export interface BusinessProfile {
+  name: string | null;
+  sector: string | null;
+  city: string | null;
+  state_uf: string | null;
+  months_operating: number | null;
+  formalization: "mei" | "cnpj" | "none" | null;
+}
+
+/**
+ * One of her businesses (20270128), with its own profile, open days and pay
+ * goal. Her first one's are mirrored onto her profile, where credit reads them.
+ */
+export interface DiaryBusiness extends BusinessProfile {
+  id: string;
+  is_first: boolean;
+  archived: boolean;
+  open_days: number[] | null;
+  monthly_need_cents: number | null;
+  created_at: string;
+}
+
+/**
+ * The business the diary's calls are about. Every call that reads or writes a
+ * business's lines, days or settings sends it; without one, the server reads
+ * her first business. Set by BusinessProvider, which also refetches what was
+ * read for the previous one.
+ */
+let selectedBusiness: string | null = null;
+export const setCallsBusiness = (id: string | null) => {
+  selectedBusiness = id;
+};
+const biz = () => (selectedBusiness ? { p_business_id: selectedBusiness } : {});
+
 /**
  * The weekly AI tip is parked (founder's decision, 09/12/2026). Nothing shows
  * it, nothing asks for it (so no week is sent to the AI), and nothing promises
@@ -337,8 +375,17 @@ export const diary = {
       p_no_activity: args.noActivity ?? false,
       p_quiet_reason: args.quietReason ?? null,
       p_seconds: args.seconds ?? null,
+      ...biz(),
     }),
-  history: (days = 31) => call<HistoryDay[]>("diary_history", { p_days: days }),
+  history: (days = 31) => call<HistoryDay[]>("diary_history", { p_days: days, ...biz() }),
+  /** Her days, whichever business kept them: what the campaign counts. Lines are not included. */
+  herDays: (days = 7) => call<HistoryDay[]>("diary_her_days", { p_days: days }),
+  businesses: () => call<DiaryBusiness[]>("diary_businesses"),
+  addBusiness: (profile: BusinessProfile) => call<DiaryBusiness>("diary_business_add", { p_profile: profile }),
+  updateBusiness: (id: string, profile: BusinessProfile) =>
+    call<DiaryBusiness>("diary_business_update", { p_business_id: id, p_profile: profile }),
+  archiveBusiness: (id: string, archived: boolean) =>
+    call<DiaryBusiness>("diary_business_archive", { p_business_id: id, p_archived: archived }),
   voidEntry: (entryId: string) => call<{ status: "voided" | "already_voided" }>("diary_void_entry", { p_entry_id: entryId }),
   correctEntry: (entryId: string, line: Line, requestId: string) =>
     call<{ status: "corrected" | "duplicate" }>("diary_correct_entry", { p_entry_id: entryId, p_entry: line, p_request_id: requestId }),
@@ -367,16 +414,16 @@ export const diary = {
   partners: () => call<DiaryPartner[]>("diary_partners"),
   joinCampaign: (id: string) => call<{ starts_on: string; until: string }>("diary_campaign_join", { p_program_id: id }),
   leaveCampaign: () => call<{ ends_on: string }>("diary_campaign_leave"),
-  sessions: (day: string) => call<SessionCounts>("diary_sessions", { p_day: day }),
+  sessions: (day: string) => call<SessionCounts>("diary_sessions", { p_day: day, ...biz() }),
   sessionDelivered: (args: { requestId: string; day: string; seconds?: number }) =>
     call<{ recorded_day: AfterRecord | null; sessions: SessionCounts }>("diary_session_delivered",
-      { p_request_id: args.requestId, p_day: args.day, p_seconds: args.seconds ?? null }),
-  sessionUndo: (day: string) => call<SessionCounts>("diary_session_undo", { p_day: day }),
-  month: () => call<MonthSoFar>("diary_month"),
-  statement: (period?: string) => call<MonthStatement>("diary_month_statement", period ? { p_period: period } : {}),
-  monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period }),
-  setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents }),
-  setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days }),
+      { p_request_id: args.requestId, p_day: args.day, p_seconds: args.seconds ?? null, ...biz() }),
+  sessionUndo: (day: string) => call<SessionCounts>("diary_session_undo", { p_day: day, ...biz() }),
+  month: () => call<MonthSoFar>("diary_month", biz()),
+  statement: (period?: string) => call<MonthStatement>("diary_month_statement", { ...(period ? { p_period: period } : {}), ...biz() }),
+  monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period, ...biz() }),
+  setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents, ...biz() }),
+  setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days, ...biz() }),
   setAiReading: (on: boolean) => call<boolean>("diary_ai_reading_set", { p_on: on }),
   readings: (limit = 12) => call<WeekReading[]>("diary_readings", { p_limit: limit }),
   rewards: () => call<DiaryRewards>("diary_rewards"),
@@ -505,6 +552,10 @@ export interface EnrolForm {
   months_operating: number | null;
   formalization: "mei" | "cnpj" | "none" | null;
   finance_control: "notebook" | "spreadsheet" | "app" | "memory" | "none" | null;
+  /** Optional: the name of her (first) business. */
+  business_name?: string | null;
+  /** Her other businesses, when she has more than one (20270128). */
+  businesses?: BusinessProfile[];
 }
 
 /** The app's age buckets (public.users.age_range), in the app's own words; the database checks the same set. */
@@ -699,6 +750,12 @@ export function diaryErrorText(error: unknown): string {
     ["no_such_line", { en: "That line was not found.", pt: "Esse lançamento não foi encontrado." }],
     ["monthly_need_out_of_range", { en: "Write an amount between R$ 1 and R$ 1,000,000.", pt: "Escreva um valor entre R$ 1 e R$ 1.000.000." }],
     ["open_days_invalid", { en: "Choose at least one day.", pt: "Escolha pelo menos um dia." }],
+    ["no_such_business", { en: "That business was not found.", pt: "Esse negócio não foi encontrado." }],
+    ["business_archived", { en: "This business is archived. Bring it back under Profile to record in it.", pt: "Este negócio está arquivado. Para anotar nele, reative em Perfil." }],
+    ["business_name_invalid", { en: "Give the business a name, up to 60 letters.", pt: "Dê um nome ao negócio, com até 60 letras." }],
+    ["too_many_businesses", { en: "You can keep up to 5 businesses at once. Archive one to add another.", pt: "Você pode ter até 5 negócios ao mesmo tempo. Arquive um para adicionar outro." }],
+    ["business_profile_invalid", { en: "Check the business's state, time running and CNPJ.", pt: "Confira o estado, o tempo e o CNPJ do negócio." }],
+    ["first_business_stays", { en: "Your first business cannot be archived.", pt: "O seu primeiro negócio não pode ser arquivado." }],
     ["already_voided", { en: "That line was already taken back.", pt: "Esse lançamento já tinha sido desfeito." }],
     ["not_a_push_service", { en: "This browser cannot receive the reminder. Try Chrome or Safari.", pt: "Este navegador não recebe o lembrete. Tente o Chrome ou o Safari." }],
     ["age_range_required", { en: "Choose your age range.", pt: "Escolha a sua faixa etária." }],
@@ -831,7 +888,7 @@ export const weekdayNames = () => tr({
 }).split(",");
 
 /** The days her business opens, every day when she has not said. */
-export const openDaysOf = (p: { open_days?: number[] } | undefined): number[] =>
+export const openDaysOf = (p: { open_days?: number[] | null } | undefined): number[] =>
   p?.open_days?.length ? p.open_days : [...WEEKDAYS];
 
 /** ISO weekday of a YYYY-MM-DD day (1 = Monday ... 7 = Sunday). */

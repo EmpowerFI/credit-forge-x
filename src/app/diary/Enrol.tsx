@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Loader2, Lock, Pencil, Sparkles, Trash2, Users } from "lucide-react";
+import { Bell, Loader2, Lock, Pencil, Plus, Sparkles, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -11,24 +11,8 @@ import LanguageSwitch from "../i18n/LanguageSwitch";
 import { DiaryLogo } from "./Brand";
 import { AGE_RANGES, type AgeRange, diary, diaryErrorText, type EnrolForm, type FromApp, WEEKLY_TIP_PARKED } from "./diary";
 import { ImpactChoiceText } from "./ImpactChoice";
-
-const UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI",
-  "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"];
-
-const SINCE = localized([
-  { value: "1", label: { en: "Less than 6 months", pt: "Menos de 6 meses" } },
-  { value: "6", label: { en: "6 months to 1 year", pt: "De 6 meses a 1 ano" } },
-  { value: "12", label: { en: "1 to 3 years", pt: "De 1 a 3 anos" } },
-  { value: "36", label: { en: "3 to 5 years", pt: "De 3 a 5 anos" } },
-  { value: "60", label: { en: "More than 5 years", pt: "Mais de 5 anos" } },
-  { value: "", label: { en: "I don't know", pt: "Não sei" } },
-]);
-
-const FORMALIZATION = localized([
-  { value: "mei", label: { en: "Yes, I am a MEI", pt: "Sim, sou MEI" } },
-  { value: "cnpj", label: { en: "Yes, another CNPJ", pt: "Sim, outro CNPJ" } },
-  { value: "none", label: { en: "Not yet", pt: "Ainda não tenho" } },
-]);
+import { FORMALIZATION, SINCE, UFS } from "./businessFields";
+import { SectorField } from "./Businesses";
 
 const FINANCE = localized([
   { value: "notebook", label: { en: "I write it in a notebook", pt: "Anoto num caderno" } },
@@ -120,6 +104,9 @@ export default function Enrol({ fromApp }: { fromApp: FromApp | null }) {
   const [since, setSince] = useState<string | null>(null);
   const [formalization, setFormalization] = useState<string | null>(null);
   const [finance, setFinance] = useState<string | null>(null);
+  const [businessName, setBusinessName] = useState(fromApp?.business_name ?? "");
+  // Her other businesses, when she has more than one: a name and what each sells (20270128).
+  const [others, setOthers] = useState<{ key: number; name: string; sector: string }[]>([]);
   const [adult, setAdult] = useState(false);
   const [consented, setConsented] = useState(false);
   const [shareImpact, setShareImpact] = useState(false);
@@ -137,6 +124,9 @@ export default function Enrol({ fromApp }: { fromApp: FromApp | null }) {
       }));
     }
     if (!age) return setError(tr({ en: "Choose your age range.", pt: "Escolha a sua faixa etária." }));
+    if (others.some((o) => !o.name.trim())) {
+      return setError(tr({ en: "Give each of your other businesses a name.", pt: "Dê um nome a cada um dos seus outros negócios." }));
+    }
     if (!consented) return setError(tr({ en: "Your consent is needed to continue.", pt: "Precisamos do seu consentimento para continuar." }));
     const profile: EnrolForm = {
       name: name.trim(),
@@ -150,6 +140,13 @@ export default function Enrol({ fromApp }: { fromApp: FromApp | null }) {
       months_operating: since ? Number(since) : null,
       formalization: (formalization as EnrolForm["formalization"]) ?? null,
       finance_control: (finance as EnrolForm["finance_control"]) ?? null,
+      business_name: businessName.trim() || null,
+      businesses: others.map((o) => ({
+        name: o.name.trim(), sector: o.sector.trim() || null,
+        // In her city until she says otherwise, under Perfil > Meus negócios.
+        city: city.trim() || fromApp?.city || null, state_uf: uf || fromApp?.state_uf || null,
+        months_operating: null, formalization: null,
+      })),
     };
     setBusy(true);
     setError(null);
@@ -187,6 +184,49 @@ export default function Enrol({ fromApp }: { fromApp: FromApp | null }) {
         {AGE_RANGES.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
       </select>
     </div>
+  );
+
+  const otherBusinesses = (
+    <section className="space-y-3" aria-labelledby="enrol-others">
+      <h2 id="enrol-others" className="text-sm font-medium">{tr({ en: "Do you have another business?", pt: "Você tem outro negócio?" })}</h2>
+      {others.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {tr({
+            en: "Each one gets its own records, report, opening days and pay goal. You can complete its details later, under Profile.",
+            pt: "Cada um terá anotações, relatório, dias de funcionamento e meta próprios. Os outros dados você completa depois, em Perfil.",
+          })}
+        </p>
+      )}
+      {others.map((o, i) => (
+        <fieldset key={o.key} className="space-y-3 rounded-lg border border-border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <legend className="font-semibold">{tr({ en: `Business ${i + 2}`, pt: `Negócio ${i + 2}` })}</legend>
+            <Button type="button" variant="ghost" size="icon" className="h-11 w-11"
+              onClick={() => setOthers(others.filter((x) => x.key !== o.key))}
+              aria-label={tr({ en: `Remove business ${i + 2}`, pt: `Remover negócio ${i + 2}` })}>
+              <X size={18} aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`enrol-other-${o.key}`}>{tr({ en: "Name of the business", pt: "Nome do negócio" })}</Label>
+            <Input id={`enrol-other-${o.key}`} value={o.name} maxLength={60} className="h-11 text-base"
+              onChange={(e) => setOthers(others.map((x) => (x.key === o.key ? { ...x, name: e.target.value } : x)))}
+              placeholder={tr({ en: "e.g. Ana's Cakes", pt: "ex.: Bolos da Ana" })} />
+          </div>
+          <SectorField id={`enrol-other-sector-${o.key}`} value={o.sector}
+            onChange={(v) => setOthers(others.map((x) => (x.key === o.key ? { ...x, sector: v } : x)))} />
+        </fieldset>
+      ))}
+      {others.length < 4 && (
+        <Button type="button" variant="outline" className="h-12 w-full gap-1.5"
+          onClick={() => setOthers([...others, { key: Date.now(), name: "", sector: "" }])}>
+          <Plus size={18} aria-hidden="true" />
+          {others.length === 0
+            ? tr({ en: "Yes, add another business", pt: "Sim, adicionar outro negócio" })
+            : tr({ en: "Add one more", pt: "Adicionar mais um" })}
+        </Button>
+      )}
+    </section>
   );
 
   const box = "flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border-2 border-input bg-card p-3";
@@ -260,6 +300,7 @@ export default function Enrol({ fromApp }: { fromApp: FromApp | null }) {
             </div>
           )}
           {!fromApp.age_range && ageField}
+          {otherBusinesses}
           {agree}
         </form>
       </main>
@@ -314,8 +355,17 @@ export default function Enrol({ fromApp }: { fromApp: FromApp | null }) {
           )}
         </div>
 
+        <div className="space-y-2">
+          <Label htmlFor="enrol-business-name">
+            {tr({ en: "Name of your business", pt: "Nome do seu negócio" })}{" "}
+            <span className="font-normal text-muted-foreground">{tr({ en: "(optional)", pt: "(opcional)" })}</span>
+          </Label>
+          <Input id="enrol-business-name" value={businessName} onChange={(e) => setBusinessName(e.target.value)} maxLength={60} className="h-11 text-base" />
+        </div>
+
         {choice("since", tr({ en: "How long have you been doing it?", pt: "Há quanto tempo você trabalha com isso?" }), SINCE, since, setSince)}
         {choice("cnpj", tr({ en: "Does your business have a CNPJ?", pt: "O seu negócio tem CNPJ?" }), FORMALIZATION, formalization, setFormalization)}
+        {otherBusinesses}
         {choice("finance", tr({ en: "How do you track money in and out today?", pt: "Hoje, como você controla o dinheiro que entra e sai?" }), FINANCE, finance, setFinance)}
 
         {agree}

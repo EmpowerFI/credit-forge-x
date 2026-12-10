@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { tr } from "../i18n";
-import { brl, diary, diaryErrorText, goalProgress, MONTH_KEY, NEED_QUESTION, parseReais, signedBrl } from "./diary";
+import { brl, BUSINESSES_KEY, diary, diaryErrorText, goalProgress, MONTH_KEY, NEED_QUESTION, parseReais, signedBrl } from "./diary";
 import { Bar, Card, CardTitle, Money, MoreLink } from "./ui";
 
 const DISMISS_KEY = "empowerfi-diary-need-later";
@@ -54,6 +54,7 @@ export function NeedForm({ current, onDone, onLater }: { current: number | null;
     try {
       await diary.setMonthlyNeed(cents);
       await queryClient.invalidateQueries({ queryKey: MONTH_KEY });
+      await queryClient.invalidateQueries({ queryKey: BUSINESSES_KEY });
       onDone();
     } catch (e) {
       setError(diaryErrorText(e));

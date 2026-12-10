@@ -15,6 +15,7 @@ import {
   PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
 } from "./diary";
 import { Money } from "./ui";
+import { BusinessSwitcher } from "./business";
 
 type Kind = "all" | "sale" | "expense";
 
@@ -92,6 +93,7 @@ export default function History() {
   return (
     <div className="space-y-4">
       <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "History", pt: "Histórico" })}</h1>
+      <BusinessSwitcher includeArchived />
 
       <div className="flex items-stretch gap-2">
         <div role="group" aria-label={tr({ en: "Period", pt: "Período" })} className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-secondary p-1">

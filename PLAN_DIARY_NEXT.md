@@ -1,7 +1,7 @@
 # The diary's next four features — plan
 
 **Source:** founder's brief, 9 Dec 2026.
-**Status, 9 Dec:** the founder accepted every recommendation (D1–D9 as below). Feature 4 is built on branch `feat/diary-month-csv` (PR #214), tested locally and applied to **dev** for the founder's test; not yet in prod.
+**Status, 9 Dec:** the founder accepted every recommendation (D1–D9 as below). Feature 4 is in production (PR #214). The weekly AI tip is parked (PR #215). Feature 3 is built on `feat/diary-more-than-one-business` and tested locally; not yet on dev.
 
 | # | Feature | Size | Depends on |
 |---|---|---|---|
@@ -91,7 +91,18 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 - pgTAP: the backfill gives every woman exactly one business; lines never cross businesses; a campaign day counts per D3; RLS refuses another woman's business.
 - vitest: the switcher, and a single business showing no switcher.
 
-**Test script (dev):** an existing account sees no change. Add a second business, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
+**As built (9 Dec).**
+- The table is `public.diary_businesses`, not `businesses`: that name is the mobile app's marketplace listings, in the same database.
+- `journal_days` stays her day, derived from the new `diary_business_days`, so every reader of her day (campaign, rewards, streak, reminders, impact, credit) is unchanged and D3 holds by construction.
+- Each business has its own profile (name, sector, city/state, time running, CNPJ), open days and pay goal (founder, 9 Dec: "os negócios precisam ter perfis separados"). The first one's profile is mirrored onto `entrepreneurs`, where credit, impact and the app read it.
+- The engagement is hers: `entrepreneurs.open_days` is the union of her active businesses' open days, so the campaign asks for a record on a day any of them opens, and a day none opens counts as closed.
+- She can add businesses at sign-up (name and sector; the rest under Perfil) or later under Perfil > Meus negócios. Today's switcher links to the chosen business's settings.
+- Up to 5 active businesses. The first one cannot be archived.
+- The WhatsApp channel writes to and lists the first business.
+- Week dots and Challenges read the new `diary_her_days`.
+- Not done yet: the admin console counting businesses.
+
+**Test script (dev):** an existing account sees no change. Sign up a new account with two businesses. On an existing one, add a second business, give it other open days from Today's settings link, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
 
 ---
 
