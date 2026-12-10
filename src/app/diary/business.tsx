@@ -1,7 +1,5 @@
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import { Settings } from "lucide-react";
 import { tr } from "../i18n";
 import { BUSINESSES_KEY, diary, setCallsBusiness } from "./diary";
 import { BusinessContext, businessLabel, storeKey, stored, useBusiness } from "./businessState";
@@ -46,14 +44,14 @@ export function BusinessProvider({ userId, children }: { userId: string; childre
 
 /**
  * Which business: a row of choices at the top of Today, History and Reports,
- * only when she has more than one. Today offers only the ones she can record in,
- * and a way to the chosen one's profile, opening days and pay goal.
+ * only when she has more than one. Today offers only the ones she can record in.
+ * Each one's profile, opening days and pay goal are under Perfil > Meus negócios.
  */
-export function BusinessSwitcher({ includeArchived = false, settings = false }: { includeArchived?: boolean; settings?: boolean }) {
+export function BusinessSwitcher({ includeArchived = false }: { includeArchived?: boolean }) {
   const { all, active, current, select } = useBusiness();
   const options = includeArchived ? all : active;
   if (options.length < 2 && (!current || options.some((b) => b.id === current.id))) return null;
-  const chips = (
+  return (
     <div role="radiogroup" aria-label={tr({ en: "Business", pt: "Negócio" })} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
       {options.map((b) => {
         const on = b.id === current?.id;
@@ -66,17 +64,6 @@ export function BusinessSwitcher({ includeArchived = false, settings = false }: 
           </button>
         );
       })}
-    </div>
-  );
-  if (!settings) return chips;
-  return (
-    <div className="space-y-1">
-      {chips}
-      <Link to="/app/diario/perfil/negocio"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <Settings size={16} aria-hidden="true" />
-        {tr({ en: `Settings of ${businessLabel(current)}`, pt: `Ajustes de ${businessLabel(current)}` })}
-      </Link>
     </div>
   );
 }

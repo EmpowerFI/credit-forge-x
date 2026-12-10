@@ -14,12 +14,12 @@ const lunches = biz({ id: "b1", name: "Marmitas", is_first: true });
 const cakes = biz({ id: "b2", name: "Bolos", is_first: false });
 const shoes = biz({ id: "b3", name: "Sapatos", is_first: false, archived: true });
 
-function withBusinesses(all: DiaryBusiness[], current: DiaryBusiness, includeArchived = false, settings = false) {
+function withBusinesses(all: DiaryBusiness[], current: DiaryBusiness, includeArchived = false) {
   const state: BusinessState = { all, active: all.filter((b) => !b.archived), current, select: () => undefined };
   return render(
     <MemoryRouter>
       <BusinessContext.Provider value={state}>
-        <BusinessSwitcher includeArchived={includeArchived} settings={settings} />
+        <BusinessSwitcher includeArchived={includeArchived} />
       </BusinessContext.Provider>
     </MemoryRouter>,
   );
@@ -49,11 +49,6 @@ describe("BusinessSwitcher", () => {
     expect(screen.getByText(/arquivado|archived/)).toBeTruthy();
   });
 
-  it("on Hoje, leads to the chosen business's own settings", () => {
-    withBusinesses([lunches, cakes], cakes, false, true);
-    const link = screen.getByRole("link", { name: /Bolos/ });
-    expect(link.getAttribute("href")).toBe("/app/diario/perfil/negocio");
-  });
 });
 
 describe("businessLabel", () => {

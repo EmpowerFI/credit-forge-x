@@ -320,7 +320,7 @@ function TodayFor({ scope }: { scope: string }) {
         <p className="text-base">{tr({ en: "Shall we organise your day?", pt: "Vamos organizar seu dia?" })}</p>
       </header>
 
-      <BusinessSwitcher settings />
+      <BusinessSwitcher />
 
       {me.data && <ImpactAsk profile={me.data} />}
       {me.data && !WEEKLY_TIP_PARKED && <AiNotice profile={me.data} />}

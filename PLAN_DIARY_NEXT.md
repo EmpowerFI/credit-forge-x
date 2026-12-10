@@ -96,13 +96,13 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 - `journal_days` stays her day, derived from the new `diary_business_days`, so every reader of her day (campaign, rewards, streak, reminders, impact, credit) is unchanged and D3 holds by construction.
 - Each business has its own profile (name, sector, city/state, time running, CNPJ), open days and pay goal (founder, 9 Dec: "os negócios precisam ter perfis separados"). The first one's profile is mirrored onto `entrepreneurs`, where credit, impact and the app read it.
 - The engagement is hers: `entrepreneurs.open_days` is the union of her active businesses' open days, so the campaign asks for a record on a day any of them opens, and a day none opens counts as closed.
-- She can add businesses at sign-up (name and sector; the rest under Perfil) or later under Perfil > Meus negócios. Today's switcher links to the chosen business's settings.
+- She can add businesses at sign-up (name and sector; the rest under Perfil) or later under Perfil > Meus negócios. Each business's settings live only under Perfil > Meus negócios (founder, 10 Dec: a cleaner Today).
 - Up to 5 active businesses. The first one cannot be archived.
 - The WhatsApp channel writes to and lists the first business.
 - Week dots and Challenges read the new `diary_her_days`.
 - Not done yet: the admin console counting businesses.
 
-**Test script (dev):** an existing account sees no change. Sign up a new account with two businesses. On an existing one, add a second business, give it other open days from Today's settings link, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
+**Test script (dev):** an existing account sees no change. Sign up a new account with two businesses. On an existing one, add a second business, give it other open days under Perfil > Meus negócios, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
 
 ---
 
