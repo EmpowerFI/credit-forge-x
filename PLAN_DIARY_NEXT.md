@@ -100,7 +100,7 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 - Up to 5 active businesses. The first one cannot be archived.
 - The WhatsApp channel writes to and lists the first business.
 - Week dots and Challenges read the new `diary_her_days`.
-- Not done yet: the admin console counting businesses.
+- The console counts them (20270129): each campaign's participant list shows how many active businesses each woman keeps, and the campaign's total. The sponsor view (`impact_live`) does not count businesses: what a sponsor sees is a separate decision.
 
 **Test script (dev):** an existing account sees no change. Sign up a new account with two businesses. On an existing one, add a second business, give it other open days under Perfil > Meus negócios, record a sale in each, and check that each business's report and `.csv` hold only its own sales. The campaign view still counts the day.
 
@@ -197,7 +197,7 @@ Personal movements are discarded, never stored. Only what she confirms becomes a
 
 - **2:** the sponsor view (`impact_live`) splits *written on the day* from *from a statement*. The RPC change is in this repo; the view is in the console.
 - **1:** reported Conexões profiles join the moderation queue. A ban also hides her from Conexões.
-- **3:** the analytics page counts businesses as well as women.
+- **3 (done):** each campaign's participant list counts the businesses each woman keeps. The analytics page reads the mobile app, not the diary, so it is unchanged.
 
 ---
 

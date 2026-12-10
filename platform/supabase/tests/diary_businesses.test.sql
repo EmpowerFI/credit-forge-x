@@ -14,7 +14,7 @@ select set_config(
   true
 );
 
-select plan(51);
+select plan(54);
 
 -- ------------------------------------------------------------------ fixtures
 insert into auth.users (id, email) values
@@ -185,6 +185,23 @@ select throws_ok($$ select public.diary_enrol(
 reset role;
 select is((select count(*)::integer from entrepreneurs where profile_id = '00000000-0000-0000-0000-0000000b0a04'), 0,
           'and nothing of it is kept');
+
+-- ------------------------------------------------------------------ the console counts her businesses
+update auth.users set email = 'b-carla@test.dev' where id = '00000000-0000-0000-0000-0000000b0a01';
+insert into sponsors (id, name, kind) values ('00000000-0000-0000-0000-0000000b05b1', 'pgTAP B Sponsor', 'foundation');
+insert into programs (id, sponsor_id, name, period_start, period_end, funding_committed_cents, funding_deployed_cents) values
+  ('00000000-0000-0000-0000-0000000b05d1', '00000000-0000-0000-0000-0000000b05b1', 'pgTAP B Campaign', '2026-06-01', '2027-05-31', 0, 0);
+insert into program_participants (program_id, email, starts_on) values
+  ('00000000-0000-0000-0000-0000000b05d1', 'b-carla@test.dev', '2026-06-01'),
+  ('00000000-0000-0000-0000-0000000b05d1', 'b-nobody@test.dev', '2026-06-01');
+select set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+select is((select (p ->> 'businesses')::integer from jsonb_array_elements(public.campaign_participants('00000000-0000-0000-0000-0000000b05d1')) p
+            where p ->> 'email' = 'b-carla@test.dev'), 2, 'the console sees Carla keeps two businesses');
+update diary_businesses set archived_at = now() where id = (select id from k where key = 'cakes');
+select is((select (p ->> 'businesses')::integer from jsonb_array_elements(public.campaign_participants('00000000-0000-0000-0000-0000000b05d1')) p
+            where p ->> 'email' = 'b-carla@test.dev'), 1, 'an archived one is not counted');
+select ok((select p -> 'businesses' = 'null'::jsonb from jsonb_array_elements(public.campaign_participants('00000000-0000-0000-0000-0000000b05d1')) p
+            where p ->> 'email' = 'b-nobody@test.dev'), 'a woman not yet enrolled has no count');
 
 select * from finish();
 rollback;
