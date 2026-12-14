@@ -112,6 +112,9 @@ export default function Statement() {
     setList((l) => l.map((s) => (s.outOfRange ? s : { ...s, business: business && !s.duplicate })));
 
   const days = confirmedDays(list);
+  // Movements from before the business joined the diary are shown but cannot be recorded.
+  const early = list.filter((s) => s.outOfRange && s.day < (since ?? "")).length;
+  const open = list.filter((s) => !s.outOfRange).length;
   const lines = days.reduce((n, d) => n + d.lines.length, 0);
 
   const save = async () => {
@@ -246,6 +249,15 @@ export default function Statement() {
                 {tr({ en: `${list.length} movements`, pt: `${list.length} movimentos` })}
               </span>
             </div>
+            {early > 0 && since && (
+              <p role="status" className="rounded-lg bg-secondary px-3 py-2 text-sm">
+                {tr({
+                  en: `${early === list.length ? "All" : early} of these movements are from before ${businessLabel(current)} joined the diary (${longDay(since, "en-GB")}) and cannot be recorded. Only movements from that day on fill the diary.`,
+                  pt: `${early === list.length ? "Todos os" : early} movimentos deste extrato são de antes de ${businessLabel(current)} entrar no diário (${longDay(since, "pt-BR")}) e não podem ser registrados. Só os movimentos a partir desse dia preenchem o diário.`,
+                })}
+              </p>
+            )}
+            {open > 0 && (
             <div className="flex gap-4 text-sm">
               <button type="button" className="min-h-10 font-semibold text-accent underline-offset-4 hover:underline" onClick={() => setAll(true)}>
                 {tr({ en: "All are the business's", pt: "Todos são do negócio" })}
@@ -254,6 +266,7 @@ export default function Statement() {
                 {tr({ en: "None", pt: "Nenhum" })}
               </button>
             </div>
+            )}
           </Card>
 
           {[...byDay.entries()].map(([day, items]) => (
@@ -269,7 +282,9 @@ export default function Statement() {
 
           <div className="sticky bottom-20 z-10 space-y-2 rounded-xl border border-border bg-card p-3 shadow-sm">
             <Button className="h-12 w-full text-base" disabled={busy || lines === 0} onClick={() => void save()}>
-              {lines === 0
+              {open === 0
+                ? tr({ en: "No movement here can be recorded", pt: "Nenhum movimento pode ser registrado" })
+                : lines === 0
                 ? tr({ en: "Choose at least one movement", pt: "Escolha pelo menos um movimento" })
                 : tr({
                     en: `Record ${lines} ${lines === 1 ? "movement" : "movements"} on ${days.length} ${days.length === 1 ? "day" : "days"}`,
