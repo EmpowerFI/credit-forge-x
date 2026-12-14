@@ -506,3 +506,6 @@ verify_jwt = true
 # JWT, and the function resolves who she is from it.
 [functions.diary-reading]
 verify_jwt = true
+
+[functions.statement-pdf]
+verify_jwt = true

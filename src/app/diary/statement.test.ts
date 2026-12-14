@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryDay } from "./diary";
-import { confirmedDays, csvCents, decodeOfx, guessCategory, guessMethod, ofxCents, parseCsv, parseOfx, parseStatement, StatementError, suggest } from "./statement";
+import {
+  confirmedDays, csvCents, decodeOfx, guessCategory, guessMethod, isPdf, ofxCents, parseCsv, parseOfx, parseStatement, StatementError,
+  statementFromPdf, suggest, toBase64,
+} from "./statement";
 
 // The SGML form most Brazilian banks still export: a header, no closing tags
 // on values, Windows-1252, and comma decimals from some of them.
@@ -252,5 +255,25 @@ describe("parseStatement", () => {
     expect(parseStatement(bytes(SGML)).format).toBe("ofx");
     expect(parseStatement(bytes(NUBANK)).format).toBe("csv");
     expect(() => parseStatement(bytes("%PDF-1.7\n..."))).toThrow("pdf_not_yet");
+  });
+});
+
+describe("PDF", () => {
+  it("knows a PDF, and turns the function's answer into a statement", () => {
+    const bytes = new TextEncoder().encode("%PDF-1.7\n...").buffer as ArrayBuffer;
+    expect(isPdf(bytes)).toBe(true);
+    expect(isPdf(new TextEncoder().encode(NUBANK).buffer as ArrayBuffer)).toBe(false);
+    const s = statementFromPdf({
+      bank: "Itaú", from: "2026-12-01", to: "2026-12-02", card_bill: true,
+      movements: [
+        { id: "pdf:0", day: "2026-12-01", amount_cents: -5000, memo: "POSTO" },
+        { id: "pdf:1", day: "2026-12-02", amount_cents: 2000, memo: "ESTORNO" },
+      ],
+    });
+    expect(s.movements.map((m) => m.method)).toEqual(["credit_card", undefined]);
+  });
+
+  it("encodes the file as base64", () => {
+    expect(toBase64(new TextEncoder().encode("%PDF").buffer as ArrayBuffer)).toBe("JVBERg==");
   });
 });

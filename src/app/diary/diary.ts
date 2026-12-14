@@ -1,5 +1,6 @@
 import { diaryDb } from "./db";
 import { localized, tr } from "../i18n";
+import type { PdfAnswer } from "./statement";
 
 // The entrepreneur's daily diary, in the browser (/app/diario). Everything
 // here goes through the diary_* functions, which find her by her session;
@@ -444,6 +445,20 @@ export const diary = {
   runPayout: async () => {
     await diaryDb.functions.invoke("reward-payout", { method: "POST" }).catch(() => undefined);
   },
+  /** A bank statement PDF, read by the AI (statement-pdf). Only after she agreed, for this file; nothing is stored. */
+  readStatementPdf: async (pdfBase64: string) => {
+    const { data, error } = await diaryDb.functions.invoke<PdfAnswer>("statement-pdf", {
+      method: "POST", body: { pdf: pdfBase64 },
+    });
+    if (error) {
+      // The function answers { error: code }; that code is what the screen explains.
+      const context = (error as { context?: Response }).context;
+      const code = await context?.json().then((b: { error?: string }) => b?.error).catch(() => undefined);
+      throw new Error(code ?? "pdf_unreadable");
+    }
+    if (!data) throw new Error("pdf_unreadable");
+    return data;
+  },
   /** Writes the week that has just closed, if it is due a reading. Once per week, whoever asks. */
   checkReading: async () => {
     const { data, error } = await diaryDb.functions.invoke<{ week_start: string; status: "not_due" | "written" | "busy" | "failed" }>(
@@ -777,6 +792,18 @@ export function diaryErrorText(error: unknown): string {
     ["csv_columns", {
       en: "We could not find the date and amount columns in this file. Try exporting the statement as OFX, or send us the file's first line so we can add your bank.",
       pt: "Não encontramos as colunas de data e valor neste arquivo. Tente exportar o extrato em OFX, ou mande para a gente a primeira linha do arquivo para incluirmos o seu banco.",
+    }],
+    ["ai_off", {
+      en: "Reading a PDF uses the AI, which you turned off in Profile. Turn it on there, or export the statement as OFX or CSV.",
+      pt: "Ler PDF usa a inteligência artificial, que você desligou no Perfil. Ligue lá, ou exporte o extrato em OFX ou CSV.",
+    }],
+    ["pdf_unavailable", { en: "Reading PDFs is not available right now. Try OFX or CSV.", pt: "A leitura de PDF não está disponível agora. Tente OFX ou CSV." }],
+    ["pdf_too_large", { en: "This PDF is too large (up to 5 MB). Choose a shorter period.", pt: "Este PDF é grande demais (até 5 MB). Escolha um período menor." }],
+    ["pdf_invalid", { en: "This file is not a PDF we can open.", pt: "Não conseguimos abrir este arquivo como PDF." }],
+    ["not_a_statement", { en: "This PDF does not look like a bank statement or a card bill.", pt: "Este PDF não parece um extrato bancário nem uma fatura de cartão." }],
+    ["pdf_unreadable", {
+      en: "We could not read this PDF. Try again, or export the statement as OFX or CSV.",
+      pt: "Não conseguimos ler este PDF. Tente de novo, ou exporte o extrato em OFX ou CSV.",
     }],
     ["pdf_not_yet", {
       en: "PDF statements are not read yet. In your bank's app, export the statement as OFX or CSV (Excel).",

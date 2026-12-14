@@ -252,6 +252,38 @@ function csvBank(header: string): string | null {
   return null;
 }
 
+// ------------------------------------------------------------------ PDF
+
+/** A PDF starts with "%PDF". It cannot be read here: the statement-pdf function reads it, with her consent. */
+export const isPdf = (bytes: ArrayBuffer) => new TextDecoder("ascii").decode(bytes.slice(0, 1024)).includes("%PDF");
+
+/** What statement-pdf answers. */
+export interface PdfAnswer {
+  bank: string | null;
+  from: string;
+  to: string;
+  card_bill: boolean;
+  movements: { id: string; day: string; amount_cents: number; memo: string }[];
+}
+
+/** The function's answer as a statement, like an OFX's: a card bill's purchases are credit card expenses. */
+export function statementFromPdf(a: PdfAnswer): Statement {
+  return {
+    bank: a.bank,
+    from: a.from,
+    to: a.to,
+    movements: a.movements.map((m) => (a.card_bill && m.amount_cents < 0 ? { ...m, method: "credit_card" as const } : { ...m })),
+  };
+}
+
+/** The file as base64, for the function. */
+export function toBase64(bytes: ArrayBuffer): string {
+  const u8 = new Uint8Array(bytes);
+  let bin = "";
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
 // ------------------------------------------------------------------ either
 
 /** Reads the file she picked: an OFX or a CSV, whatever its extension says. */

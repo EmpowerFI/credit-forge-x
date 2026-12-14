@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CircleCheck, FileUp, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CircleCheck, FileUp, Loader2, ShieldCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { tr } from "../i18n";
 import { Card, Money } from "./ui";
@@ -10,10 +10,14 @@ import { businessLabel, useBusiness } from "./businessState";
 import {
   addDays, CATEGORIES, type Category, diary, diaryErrorText, longDay, newRequestId, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
 } from "./diary";
-import { confirmedDays, parseStatement, type Statement as Parsed, type Suggestion, suggest } from "./statement";
+import {
+  confirmedDays, isPdf, parseStatement, type Statement as Parsed, statementFromPdf, type Suggestion, suggest, toBase64,
+} from "./statement";
 
-// Importar extrato (PLAN_DIARY_NEXT.md, feature 2). She picks her bank's OFX;
-// it is read here, on her phone. Each movement is suggested as a sale or an
+// Importar extrato (PLAN_DIARY_NEXT.md, feature 2). She picks her bank's OFX
+// or CSV; it is read here, on her phone. A PDF cannot be: only with the AI on,
+// and once she agrees for that file, it goes to statement-pdf to be read, and
+// nothing is kept (D6). Each movement is suggested as a sale or an
 // expense of the business on screen; she sets aside what was personal and
 // confirms the rest. Only those lines are sent, one call per day, without the
 // bank's description.
@@ -31,7 +35,9 @@ export default function Statement() {
   const today = me.data?.today;
   const since = current ? spDay(current.created_at) : undefined;
 
-  const [file, setFile] = useState<{ name: string; format: "ofx" | "csv"; statement: Parsed } | null>(null);
+  const [file, setFile] = useState<{ name: string; format: "ofx" | "csv" | "pdf"; statement: Parsed } | null>(null);
+  // A PDF waiting for her yes before it is sent to be read.
+  const [pdf, setPdf] = useState<{ name: string; bytes: ArrayBuffer } | null>(null);
   const [list, setList] = useState<Suggestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +49,7 @@ export default function Statement() {
 
   const reset = () => {
     setFile(null);
+    setPdf(null);
     setList([]);
     setDone(null);
     setError(null);
@@ -51,17 +58,45 @@ export default function Statement() {
     if (input.current) input.current.value = "";
   };
 
+  /** The statement's movements as suggestions, setting aside what she already wrote in its days. */
+  const show = async (name: string, format: "ofx" | "csv" | "pdf", statement: Parsed) => {
+    if (!today || !since) return;
+    const span = Math.min(400, Math.max(1, Math.round((Date.parse(today) - Date.parse(statement.from)) / 86_400_000) + 1));
+    const history = await diary.history(span);
+    setFile({ name, format, statement });
+    setList(suggest(statement, history, since, today));
+  };
+
   const read = async (f: File) => {
     if (!today || !since) return;
     reset();
     setBusy(true);
     try {
-      const { format, statement } = parseStatement(await f.arrayBuffer());
-      // What she already wrote in the statement's days, to set those movements aside.
-      const span = Math.min(400, Math.max(1, Math.round((Date.parse(today) - Date.parse(statement.from)) / 86_400_000) + 1));
-      const history = await diary.history(span);
-      setFile({ name: f.name, format, statement });
-      setList(suggest(statement, history, since, today));
+      const bytes = await f.arrayBuffer();
+      if (isPdf(bytes)) {
+        if (me.data?.ai_reading === false) throw new Error("ai_off");
+        if (bytes.byteLength > 5 * 1024 * 1024) throw new Error("pdf_too_large");
+        setPdf({ name: f.name, bytes });
+        return;
+      }
+      const { format, statement } = parseStatement(bytes);
+      await show(f.name, format, statement);
+    } catch (e) {
+      setError(diaryErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** She said yes for this PDF: it is read by the AI, and comes back as movements to confirm. */
+  const readPdf = async () => {
+    if (!pdf) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const answer = await diary.readStatementPdf(toBase64(pdf.bytes));
+      await show(pdf.name, "pdf", statementFromPdf(answer));
+      setPdf(null);
     } catch (e) {
       setError(diaryErrorText(e));
     } finally {
@@ -129,13 +164,13 @@ export default function Statement() {
         <p className="flex gap-2 rounded-lg bg-secondary px-3 py-2 text-sm">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-positive" aria-hidden="true" />
           {tr({
-            en: "The file is read on this phone and is not sent. Only what you confirm is saved, without the bank's description. Personal movements are not saved.",
-            pt: "O arquivo é lido neste celular e não é enviado. Só o que você confirmar é guardado, sem a descrição do banco. Movimentos pessoais não são guardados.",
+            en: "OFX and CSV files are read on this phone and are not sent. Only what you confirm is saved, without the bank's description. Personal movements are not saved.",
+            pt: "Arquivos OFX e CSV são lidos neste celular e não são enviados. Só o que você confirmar é guardado, sem a descrição do banco. Movimentos pessoais não são guardados.",
           })}
         </p>
         {!done && (
           <>
-            <input ref={input} id="statement-file" type="file" accept=".ofx,.OFX,.csv,.CSV,.txt,application/x-ofx,text/csv" className="sr-only"
+            <input ref={input} id="statement-file" type="file" accept=".ofx,.OFX,.csv,.CSV,.txt,.pdf,.PDF,application/x-ofx,text/csv,application/pdf" className="sr-only"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); }} />
             <Button asChild variant={file ? "outline" : "default"} className="h-12 w-full text-base">
               <label htmlFor="statement-file" className="cursor-pointer">
@@ -143,11 +178,29 @@ export default function Statement() {
                 {file ? tr({ en: "Choose another file", pt: "Escolher outro arquivo" }) : tr({ en: "Choose the statement file", pt: "Escolher o arquivo do extrato" })}
               </label>
             </Button>
-            {!file && (
+            {pdf && !file && (
+              <div className="space-y-3 rounded-lg border border-border p-3">
+                <p className="flex items-center gap-2 font-medium">
+                  <Sparkles size={18} className="shrink-0 text-primary" aria-hidden="true" />
+                  {tr({ en: "Read this PDF with the AI?", pt: "Ler este PDF com a inteligência artificial?" })}
+                </p>
+                <p className="text-sm">
+                  {tr({
+                    en: "A PDF cannot be read on the phone. To read it, we send the file to the AI service, which copies the movements. The file carries what your bank prints on it, such as your name and account. We do not keep the file: the movements come back to you here, and only those you confirm are saved, without the description.",
+                    pt: "PDF não dá para ler no celular. Para ler, enviamos o arquivo ao serviço de inteligência artificial, que copia os movimentos. O arquivo leva o que o seu banco imprime nele, como seu nome e sua conta. Nós não guardamos o arquivo: os movimentos voltam para você aqui, e só os que você confirmar são guardados, sem a descrição.",
+                  })}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" className="h-11" disabled={busy} onClick={reset}>{tr({ en: "Cancel", pt: "Cancelar" })}</Button>
+                  <Button className="h-11" disabled={busy} onClick={() => void readPdf()}>{tr({ en: "Read with the AI", pt: "Ler com IA" })}</Button>
+                </div>
+              </div>
+            )}
+            {!file && !pdf && (
               <p className="text-sm text-muted-foreground">
                 {tr({
-                  en: "In your bank's app, look for Statement, then Export or Share, and choose OFX or CSV (Excel).",
-                  pt: "No app do seu banco, procure Extrato, depois Exportar ou Compartilhar, e escolha OFX ou CSV (Excel).",
+                  en: "In your bank's app, look for Statement, then Export or Share. OFX or CSV (Excel) are read on this phone; a PDF is read by the AI.",
+                  pt: "No app do seu banco, procure Extrato, depois Exportar ou Compartilhar. OFX ou CSV (Excel) são lidos neste celular; PDF é lido pela inteligência artificial.",
                 })}
               </p>
             )}
