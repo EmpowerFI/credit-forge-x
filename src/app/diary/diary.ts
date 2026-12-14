@@ -501,6 +501,8 @@ export interface ExportLine {
   installments: number;
   due_on: string | null;
   sessions: number | null;
+  /** Confirmed from a bank statement rather than written by her (absent before 20270131). */
+  from_statement?: boolean;
 }
 
 export interface MonthStatement {
