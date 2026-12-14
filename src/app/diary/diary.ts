@@ -378,6 +378,17 @@ export const diary = {
       ...biz(),
     }),
   history: (days = 31) => call<HistoryDay[]>("diary_history", { p_days: days, ...biz() }),
+  /** Opens an import of a bank statement for the business on screen (20270130): what it is, not its content. */
+  statementStart: (args: { format: "ofx" | "csv" | "pdf"; bank: string | null; from: string; to: string; suggested: number }) =>
+    call<{ id: string; since: string; today: string }>("diary_statement_start", {
+      p_business_id: selectedBusiness, p_format: args.format, p_bank: args.bank,
+      p_period_from: args.from, p_period_to: args.to, p_lines_suggested: args.suggested,
+    }),
+  /** One past day's movements she confirmed from an import, as ordinary lines. */
+  statementRecord: (args: { importId: string; requestId: string; day: string; lines: Line[] }) =>
+    call<{ recorded: { status: string; lines?: number }; summary: DaySummary }>("diary_statement_record", {
+      p_import_id: args.importId, p_request_id: args.requestId, p_day: args.day, p_entries: args.lines,
+    }),
   /** Her days, whichever business kept them: what the campaign counts. Lines are not included. */
   herDays: (days = 7) => call<HistoryDay[]>("diary_her_days", { p_days: days }),
   businesses: () => call<DiaryBusiness[]>("diary_businesses"),
@@ -750,6 +761,17 @@ export function diaryErrorText(error: unknown): string {
     ["no_such_line", { en: "That line was not found.", pt: "Esse lançamento não foi encontrado." }],
     ["monthly_need_out_of_range", { en: "Write an amount between R$ 1 and R$ 1,000,000.", pt: "Escreva um valor entre R$ 1 e R$ 1.000.000." }],
     ["open_days_invalid", { en: "Choose at least one day.", pt: "Escolha pelo menos um dia." }],
+    ["statement_not_found", { en: "That import was not found. Choose the file again.", pt: "Essa importação não foi encontrada. Escolha o arquivo de novo." }],
+    ["statement_day_out_of_range", {
+      en: "A statement can fill days from when this business joined the diary until today.",
+      pt: "O extrato só preenche dias desde que este negócio entrou no diário até hoje.",
+    }],
+    ["statement_period_invalid", { en: "This statement's dates do not make sense. Try another file.", pt: "As datas deste extrato não fazem sentido. Tente outro arquivo." }],
+    ["not_ofx", {
+      en: "This is not an OFX file. In your bank's app, export the statement as OFX (sometimes called Money or Quicken).",
+      pt: "Este arquivo não é OFX. No app do seu banco, exporte o extrato em OFX (às vezes aparece como Money ou Quicken).",
+    }],
+    ["no_movements", { en: "This statement has no movements in it.", pt: "Este extrato não tem nenhum movimento." }],
     ["no_such_business", { en: "That business was not found.", pt: "Esse negócio não foi encontrado." }],
     ["business_archived", { en: "This business is archived. Bring it back under Profile to record in it.", pt: "Este negócio está arquivado. Para anotar nele, reative em Perfil." }],
     ["business_name_invalid", { en: "Give the business a name, up to 60 letters.", pt: "Dê um nome ao negócio, com até 60 letras." }],
