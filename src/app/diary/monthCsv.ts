@@ -23,6 +23,8 @@ export function monthCsv(x: MonthExport): string {
   const date = (iso: string) => (pt ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : iso);
   const row = (cells: (string | number | null | undefined)[]) => cells.map((c) => cell(c, sep)).join(sep);
 
+  const written = tr({ en: "Written", pt: "Anotada" });
+  const statement = tr({ en: "Bank statement", pt: "Extrato" });
   const lines: { day: string; cells: (string | number | null)[] }[] = x.lines.map((l) => ({
     day: l.day,
     cells: [
@@ -34,10 +36,11 @@ export function monthCsv(x: MonthExport): string {
       l.installments,
       l.due_on ? date(l.due_on) : "",
       l.sessions ?? "",
+      l.from_statement ? statement : written,
     ],
   }));
   for (const day of x.quiet_days ?? []) {
-    lines.push({ day, cells: [date(day), tr({ en: "No activity", pt: "Sem movimento" }), "", "", "", "", "", ""] });
+    lines.push({ day, cells: [date(day), tr({ en: "No activity", pt: "Sem movimento" }), "", "", "", "", "", "", written] });
   }
   // Stable: a day's lines keep the order she wrote them in, and a quiet day sorts on its own date.
   lines.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
@@ -69,6 +72,7 @@ export function monthCsv(x: MonthExport): string {
       tr({ en: "Instalments", pt: "Parcelas" }),
       tr({ en: "First due date", pt: "1º vencimento" }),
       tr({ en: "Sessions", pt: "Sessões" }),
+      tr({ en: "Source", pt: "Origem" }),
     ]),
     ...lines.map((l) => row(l.cells)),
     "",

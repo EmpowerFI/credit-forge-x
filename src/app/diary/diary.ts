@@ -1,5 +1,6 @@
 import { diaryDb } from "./db";
 import { localized, tr } from "../i18n";
+import type { PdfAnswer } from "./statement";
 
 // The entrepreneur's daily diary, in the browser (/app/diario). Everything
 // here goes through the diary_* functions, which find her by her session;
@@ -378,6 +379,17 @@ export const diary = {
       ...biz(),
     }),
   history: (days = 31) => call<HistoryDay[]>("diary_history", { p_days: days, ...biz() }),
+  /** Opens an import of a bank statement for the business on screen (20270130): what it is, not its content. */
+  statementStart: (args: { format: "ofx" | "csv" | "pdf"; bank: string | null; from: string; to: string; suggested: number }) =>
+    call<{ id: string; since: string; today: string }>("diary_statement_start", {
+      p_business_id: selectedBusiness, p_format: args.format, p_bank: args.bank,
+      p_period_from: args.from, p_period_to: args.to, p_lines_suggested: args.suggested,
+    }),
+  /** One past day's movements she confirmed from an import, as ordinary lines. */
+  statementRecord: (args: { importId: string; requestId: string; day: string; lines: Line[] }) =>
+    call<{ recorded: { status: string; lines?: number }; summary: DaySummary }>("diary_statement_record", {
+      p_import_id: args.importId, p_request_id: args.requestId, p_day: args.day, p_entries: args.lines,
+    }),
   /** Her days, whichever business kept them: what the campaign counts. Lines are not included. */
   herDays: (days = 7) => call<HistoryDay[]>("diary_her_days", { p_days: days }),
   businesses: () => call<DiaryBusiness[]>("diary_businesses"),
@@ -432,6 +444,24 @@ export const diary = {
   /** Makes the payout queue move now rather than at the next ten-minute run. Quiet on failure: the cron picks it up. */
   runPayout: async () => {
     await diaryDb.functions.invoke("reward-payout", { method: "POST" }).catch(() => undefined);
+  },
+  /**
+   * A bank statement PDF's masked text (maskStatement), read by the AI
+   * (statement-pdf). Only after she agreed, for this file; the PDF never leaves
+   * her phone and nothing is stored.
+   */
+  readStatementText: async (text: string) => {
+    const { data, error } = await diaryDb.functions.invoke<PdfAnswer>("statement-pdf", {
+      method: "POST", body: { text },
+    });
+    if (error) {
+      // The function answers { error: code }; that code is what the screen explains.
+      const context = (error as { context?: Response }).context;
+      const code = await context?.json().then((b: { error?: string }) => b?.error).catch(() => undefined);
+      throw new Error(code ?? "pdf_unreadable");
+    }
+    if (!data) throw new Error("pdf_unreadable");
+    return data;
   },
   /** Writes the week that has just closed, if it is due a reading. Once per week, whoever asks. */
   checkReading: async () => {
@@ -490,6 +520,8 @@ export interface ExportLine {
   installments: number;
   due_on: string | null;
   sessions: number | null;
+  /** Confirmed from a bank statement rather than written by her (absent before 20270131). */
+  from_statement?: boolean;
 }
 
 export interface MonthStatement {
@@ -750,6 +782,45 @@ export function diaryErrorText(error: unknown): string {
     ["no_such_line", { en: "That line was not found.", pt: "Esse lançamento não foi encontrado." }],
     ["monthly_need_out_of_range", { en: "Write an amount between R$ 1 and R$ 1,000,000.", pt: "Escreva um valor entre R$ 1 e R$ 1.000.000." }],
     ["open_days_invalid", { en: "Choose at least one day.", pt: "Escolha pelo menos um dia." }],
+    ["statement_not_found", { en: "That import was not found. Choose the file again.", pt: "Essa importação não foi encontrada. Escolha o arquivo de novo." }],
+    ["statement_day_out_of_range", {
+      en: "A statement can fill days from when this business joined the diary until today.",
+      pt: "O extrato só preenche dias desde que este negócio entrou no diário até hoje.",
+    }],
+    ["statement_period_invalid", { en: "This statement's dates do not make sense. Try another file.", pt: "As datas deste extrato não fazem sentido. Tente outro arquivo." }],
+    ["not_ofx", {
+      en: "This is not an OFX file. In your bank's app, export the statement as OFX (sometimes called Money or Quicken).",
+      pt: "Este arquivo não é OFX. No app do seu banco, exporte o extrato em OFX (às vezes aparece como Money ou Quicken).",
+    }],
+    ["no_movements", { en: "This statement has no movements in it.", pt: "Este extrato não tem nenhum movimento." }],
+    ["csv_columns", {
+      en: "We could not find the date and amount columns in this file. Try exporting the statement as OFX, or send us the file's first line so we can add your bank.",
+      pt: "Não encontramos as colunas de data e valor neste arquivo. Tente exportar o extrato em OFX, ou mande para a gente a primeira linha do arquivo para incluirmos o seu banco.",
+    }],
+    ["ai_off", {
+      en: "Reading a PDF uses the AI, which you turned off in Profile. Turn it on there, or export the statement as OFX or CSV.",
+      pt: "Ler PDF usa a inteligência artificial, que você desligou no Perfil. Ligue lá, ou exporte o extrato em OFX ou CSV.",
+    }],
+    ["pdf_unavailable", { en: "Reading PDFs is not available right now. Try OFX or CSV.", pt: "A leitura de PDF não está disponível agora. Tente OFX ou CSV." }],
+    ["pdf_too_large", { en: "This PDF is too large. Choose a shorter period.", pt: "Este PDF é grande demais. Escolha um período menor." }],
+    ["pdf_no_text", {
+      en: "This PDF has no text we can read: it looks like a scan or a photo. Download the statement again from your bank's app, or export it as OFX or CSV.",
+      pt: "Este PDF não tem texto que dê para ler: parece uma foto ou um documento escaneado. Baixe o extrato de novo no app do seu banco, ou exporte em OFX ou CSV.",
+    }],
+    ["pdf_locked", {
+      en: "We could not open this PDF. If it asks for a password, save it from your bank's app without one, or export the statement as OFX or CSV.",
+      pt: "Não conseguimos abrir este PDF. Se ele pede senha, salve sem senha no app do seu banco, ou exporte o extrato em OFX ou CSV.",
+    }],
+    ["pdf_invalid", { en: "This file is not a PDF we can open.", pt: "Não conseguimos abrir este arquivo como PDF." }],
+    ["not_a_statement", { en: "This PDF does not look like a bank statement or a card bill.", pt: "Este PDF não parece um extrato bancário nem uma fatura de cartão." }],
+    ["pdf_unreadable", {
+      en: "We could not read this PDF. Try again, or export the statement as OFX or CSV.",
+      pt: "Não conseguimos ler este PDF. Tente de novo, ou exporte o extrato em OFX ou CSV.",
+    }],
+    ["pdf_not_yet", {
+      en: "PDF statements are not read yet. In your bank's app, export the statement as OFX or CSV (Excel).",
+      pt: "Ainda não lemos extrato em PDF. No app do seu banco, exporte o extrato em OFX ou CSV (Excel).",
+    }],
     ["no_such_business", { en: "That business was not found.", pt: "Esse negócio não foi encontrado." }],
     ["business_archived", { en: "This business is archived. Bring it back under Profile to record in it.", pt: "Este negócio está arquivado. Para anotar nele, reative em Perfil." }],
     ["business_name_invalid", { en: "Give the business a name, up to 60 letters.", pt: "Dê um nome ao negócio, com até 60 letras." }],

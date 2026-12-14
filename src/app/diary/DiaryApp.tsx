@@ -18,6 +18,7 @@ import SignIn from "./SignIn";
 const Enrol = lazy(() => import("./Enrol"));
 const Today = lazy(() => import("./Today"));
 const History = lazy(() => import("./History"));
+const Statement = lazy(() => import("./Statement"));
 const Reports = lazy(() => import("./Reports"));
 const Journey = lazy(() => import("./Journey"));
 const Profile = lazy(() => import("./Profile"));
@@ -55,6 +56,7 @@ export default function DiaryApp() {
           <Route element={<Gate />}>
             <Route index element={<Today />} />
             <Route path="historico" element={<History />} />
+            <Route path="extrato" element={<Statement />} />
             <Route path="relatorios" element={<Reports />} />
             <Route path="desafios" element={<Journey />} />
             <Route path="perfil" element={<Profile />} />

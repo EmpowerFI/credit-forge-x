@@ -15,7 +15,7 @@ const ok: MonthExport = {
   days: 30, recorded: 3, closed: 8, missing: 4, worst_week_missing: 1, weeks_short: 0,
   lines: [
     { day: "2026-11-03", kind: "sale", category: null, payment_method: "pix", amount_cents: 123456, installments: 1, due_on: null, sessions: null },
-    { day: "2026-11-05", kind: "expense", category: "packaging", payment_method: "credit_card", amount_cents: 2000, installments: 3, due_on: "2026-12-05", sessions: null },
+    { day: "2026-11-05", kind: "expense", category: "packaging", payment_method: "credit_card", amount_cents: 2000, installments: 3, due_on: "2026-12-05", sessions: null, from_statement: true },
   ],
   quiet_days: ["2026-11-04"],
   summary,
@@ -31,14 +31,14 @@ describe("monthCsv", () => {
     const csv = monthCsv(ok);
     expect(csv.startsWith("\uFEFF")).toBe(true);
     const r = rows(csv);
-    expect(r[2]).toBe("Data;Tipo;Categoria;Forma de pagamento;Valor (R$);Parcelas;1º vencimento;Sessões");
-    expect(r[3]).toBe("03/11/2026;Venda;;Pix;1234,56;1;;");
-    expect(r[5]).toBe("05/11/2026;Gasto;Embalagem;Cartão de crédito;20,00;3;05/12/2026;");
+    expect(r[2]).toBe("Data;Tipo;Categoria;Forma de pagamento;Valor (R$);Parcelas;1º vencimento;Sessões;Origem");
+    expect(r[3]).toBe("03/11/2026;Venda;;Pix;1234,56;1;;;Anotada");
+    expect(r[5]).toBe("05/11/2026;Gasto;Embalagem;Cartão de crédito;20,00;3;05/12/2026;;Extrato");
   });
 
   it("puts a quiet day in its place among the lines", () => {
     setCurrentLocale("pt");
-    expect(rows(monthCsv(ok))[4]).toBe("04/11/2026;Sem movimento;;;;;;");
+    expect(rows(monthCsv(ok))[4]).toBe("04/11/2026;Sem movimento;;;;;;;Anotada");
   });
 
   it("ends with the month's summary, without the salary lines when she set none", () => {
@@ -60,8 +60,8 @@ describe("monthCsv", () => {
   it("quotes a field that holds the separator", () => {
     setCurrentLocale("en");
     const r = rows(monthCsv(ok));
-    expect(r[2]).toBe("Date,Type,Category,Payment,Amount (R$),Instalments,First due date,Sessions");
-    expect(r[3]).toBe("2026-11-03,Sale,,Pix,1234.56,1,,");
+    expect(r[2]).toBe("Date,Type,Category,Payment,Amount (R$),Instalments,First due date,Sessions,Source");
+    expect(r[3]).toBe("2026-11-03,Sale,,Pix,1234.56,1,,,Written");
     expect(r.find((x) => x.startsWith('"A sale or purchase'))).toBeDefined();
   });
 

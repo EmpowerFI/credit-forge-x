@@ -15,7 +15,7 @@ select set_config(
   true
 );
 
-select plan(16);
+select plan(18);
 
 -- ------------------------------------------------------------------ fixtures
 insert into auth.users (id, email) values
@@ -58,6 +58,13 @@ insert into journal_days (entrepreneur_id, day)
 insert into journal_entries (entrepreneur_id, occurred_on, kind, amount_cents, payment_method, message_id)
   select '00000000-0000-0000-0000-00000000e7e2'::uuid, m.first + 2, 'sale', 7000, 'cash', 'pgtap-xb' from m;
 
+-- Her Friday expenses came from a bank statement (20270131's Origem column).
+insert into statement_imports (id, business_id, entrepreneur_id, format, period_from, period_to, lines_suggested)
+  select '00000000-0000-0000-0000-00000000e7f1', b.id, b.entrepreneur_id, 'ofx', m.first, m.last, 10
+    from diary_businesses b, m where b.entrepreneur_id = '00000000-0000-0000-0000-00000000e7e1';
+update journal_entries set statement_import_id = '00000000-0000-0000-0000-00000000e7f1'
+ where entrepreneur_id = '00000000-0000-0000-0000-00000000e7e1' and kind = 'expense';
+
 -- What the export must match, read before acting as her (she cannot read the tables).
 create temp table expect on commit drop as
   select (select count(*)::integer from journal_entries where entrepreneur_id = '00000000-0000-0000-0000-00000000e7e1' and voided_at is null) as lines,
@@ -86,6 +93,11 @@ select is((select jsonb_array_length(x -> 'lines') from ana),
           'every line she wrote, and only hers');
 select ok(not exists (select 1 from ana, jsonb_array_elements(x -> 'lines') l where (l ->> 'amount_cents')::bigint = 99900),
           'a struck-through line is left out');
+select ok(not exists (select 1 from ana, jsonb_array_elements(x -> 'lines') l
+                       where (l ->> 'from_statement')::boolean <> (l ->> 'kind' = 'expense')),
+          'each line says whether it came from a statement');
+select ok(exists (select 1 from ana, jsonb_array_elements(x -> 'lines') l where (l ->> 'from_statement')::boolean),
+          'the statement''s lines are among them');
 select is((select jsonb_array_length(x -> 'quiet_days') from ana),
           (select quiet from expect),
           'the "no activity" days are listed');

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, ChevronDown, CircleCheck, ClipboardCheck, CreditCard, Loader2, NotebookPen, Pencil, Plus, QrCode, Ticket, Trash2 } from "lucide-react";
+import { Banknote, ChevronDown, CircleCheck, ClipboardCheck, CreditCard, FileUp, Loader2, NotebookPen, Pencil, Plus, QrCode, Ticket, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -386,6 +386,11 @@ function TodayFor({ scope }: { scope: string }) {
           className="mx-auto flex min-h-10 items-center text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {isToday ? tr({ en: "Record yesterday", pt: "Registrar ontem" }) : tr({ en: "Back to today", pt: "Voltar para hoje" })}
         </button>
+        <Link to="/app/diario/extrato"
+          className="mx-auto flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <FileUp size={16} aria-hidden="true" />
+          {tr({ en: "Import a bank statement", pt: "Importar extrato do banco" })}
+        </Link>
         {busy && <Loader2 className="mx-auto animate-spin text-muted-foreground" aria-label={tr({ en: "Working", pt: "Processando" })} />}
         {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       </Card>
