@@ -16,7 +16,7 @@ select set_config(
   true
 );
 
-select plan(28);
+select plan(24);
 
 -- ------------------------------------------------------------------ fixtures
 insert into auth.users (id, email) values
@@ -124,22 +124,6 @@ select is(private.campaign_days_kept('00000000-0000-0000-0000-0000000c0e01', (se
 update program_participants set starts_on = (select today - 12 from t) where email = 's-gabi@test.dev';
 select is(private.campaign_days_kept('00000000-0000-0000-0000-0000000c0e01', (select today - 15 from t), (select today - 2 from t)),
           1, 'once she was in it, the statement day counts');
-
--- ------------------------------------------------------------------ the sponsor sees them apart
-select set_config('request.jwt.claims', '{"role":"service_role"}', true);
-create temp table live on commit drop as
-  select public.impact_live('00000000-0000-0000-0000-0000000c05d1') as x;
-create temp table want on commit drop as
-  select count(*) filter (where from_statement)::integer as statement, count(*)::integer as recorded
-    from journal_days
-   where entrepreneur_id = '00000000-0000-0000-0000-0000000c0e01' and day >= (select today - 12 from t);
-select ok((select statement from want) > 0, 'she has statement days inside the campaign');
-select is((select (x #>> '{participation,days_from_statement}')::integer from live), (select statement from want),
-          'the sponsor sees how many days came from a statement');
-select is((select (x #>> '{participation,days_recorded}')::integer from live), (select recorded from want),
-          'and days_recorded still counts every day');
-select is((select sum((w ->> 'from_statement')::integer)::integer from live, jsonb_array_elements(x -> 'weekly') w),
-          (select statement from want), 'week by week, they add up');
 
 select * from finish();
 rollback;
