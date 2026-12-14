@@ -237,6 +237,7 @@ function OnTrackCard({ data }: { data: ImpactLive }) {
 export default function Dashboard({ data, face }: { data: ImpactLive; face?: Campaign }) {
   const c = data.campaign;
   const p = data.participation;
+  const fromStatement = (data.weekly ?? []).some((w) => (w.from_statement ?? 0) > 0);
 
   return (
     <div className="space-y-5">
@@ -289,7 +290,12 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
               <Tile label={tr({ en: "Recorded in the period", pt: "Registraram no período" })} value={p.started} hint={ratio(p.started, p.enrolled)} />
               <Tile label={tr({ en: "Active, last 7 days", pt: "Ativas nos últimos 7 dias" })} value={p.active_7d} hint={ratio(p.active_7d, p.enrolled)} />
               <Tile label={tr({ en: "Days recorded", pt: "Dias registrados" })} value={p.days_recorded.toLocaleString("pt-BR")}
-                hint={tr({ en: `${p.quiet_days} without sales or closed`, pt: `${p.quiet_days} sem venda ou fechado` })} />
+                hint={p.days_from_statement
+                  ? tr({
+                      en: `${p.days_recorded - p.days_from_statement} written on the day, ${p.days_from_statement} from a bank statement · ${p.quiet_days} without sales or closed`,
+                      pt: `${p.days_recorded - p.days_from_statement} anotados no dia, ${p.days_from_statement} do extrato bancário · ${p.quiet_days} sem venda ou fechado`,
+                    })
+                  : tr({ en: `${p.quiet_days} without sales or closed`, pt: `${p.quiet_days} sem venda ou fechado` })} />
               <Tile label={tr({ en: "Days per week, each", pt: "Dias por semana, cada uma" })}
                 value={p.days_per_week == null ? "—" : p.days_per_week.toLocaleString("pt-BR")} />
               <Tile label={tr({ en: "Median streak", pt: "Sequência mediana" })}
@@ -327,6 +333,7 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
                     <tr className="text-left text-muted-foreground">
                       <th className="py-1 font-normal">{tr({ en: "Week of", pt: "Semana de" })}</th>
                       <th className="py-1 text-right font-normal">{tr({ en: "Days", pt: "Dias" })}</th>
+                      {fromStatement && <th className="py-1 text-right font-normal">{tr({ en: "From a statement", pt: "Do extrato" })}</th>}
                       <th className="py-1 text-right font-normal">{tr({ en: "Women", pt: "Empreendedoras" })}</th>
                     </tr>
                   </thead>
@@ -335,6 +342,7 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
                       <tr key={w.week_start} className="border-t border-border">
                         <td className="py-1">{ddmm(w.week_start)}</td>
                         <td className="py-1 text-right tabular-nums">{w.days_recorded}</td>
+                        {fromStatement && <td className="py-1 text-right tabular-nums">{w.from_statement ?? 0}</td>}
                         <td className="py-1 text-right tabular-nums">{w.women}</td>
                       </tr>
                     ))}

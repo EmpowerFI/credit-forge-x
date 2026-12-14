@@ -2,7 +2,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { tr } from "../i18n";
 import { ddmm } from "./impacto";
 
-interface Week { week_start: string; days_recorded: number; women: number }
+interface Week { week_start: string; days_recorded: number; women: number; from_statement?: number }
 
 /**
  * Days recorded, week by week: one series, so one hue and no legend (the
@@ -27,6 +27,9 @@ export default function WeeklyChart({ weeks }: { weeks: Week[] }) {
                 <div className="rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm">
                   <p className="font-medium">{tr({ en: "Week of ", pt: "Semana de " })}{ddmm(w.week_start)}</p>
                   <p>{w.days_recorded} {tr({ en: "days recorded", pt: "dias registrados" })}</p>
+                  {!!w.from_statement && (
+                    <p className="text-muted-foreground">{w.from_statement} {tr({ en: "from a bank statement", pt: "do extrato bancário" })}</p>
+                  )}
                   <p className="text-muted-foreground">{w.women} {tr({ en: "women recorded", pt: "empreendedoras registraram" })}</p>
                 </div>
               );

@@ -80,6 +80,8 @@ export interface ImpactLive {
     active_7d: number;
     days_recorded: number;
     quiet_days: number;
+    /** Of days_recorded, those confirmed from a bank statement (20270201); absent before. */
+    days_from_statement?: number;
     days_per_week: number | null;
     median_streak: number | null;
     goals_set: number;
@@ -90,7 +92,7 @@ export interface ImpactLive {
   onboarding?: Onboarding;
   /** Who is on track for each reward of a sponsor's campaign, as of today (20270125); null for EmpowerFI's own. */
   on_track?: OnTrack | null;
-  weekly?: { week_start: string; days_recorded: number; women: number }[];
+  weekly?: { week_start: string; days_recorded: number; women: number; from_statement?: number }[];
   reminders?: { sent: number; accepted: number; opened: number };
   channels?: { form: number; voice: number; text: number; median_seconds: number | null };
   business?: {
