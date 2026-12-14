@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryDay } from "./diary";
-import { confirmedDays, decodeOfx, guessCategory, guessMethod, ofxCents, parseOfx, StatementError, suggest } from "./statement";
+import { confirmedDays, csvCents, decodeOfx, guessCategory, guessMethod, ofxCents, parseCsv, parseOfx, parseStatement, StatementError, suggest } from "./statement";
 
 // The SGML form most Brazilian banks still export: a header, no closing tags
 // on values, Windows-1252, and comma decimals from some of them.
@@ -146,5 +146,111 @@ describe("suggestions", () => {
     const days = confirmedDays(list);
     expect(days).toEqual([{ day: "2026-12-03", lines: [{ kind: "expense", amount_cents: 4290, payment_method: "debit_card", category: "stock" }] }]);
     expect(JSON.stringify(days)).not.toMatch(/ATACADAO|MARIA/);
+  });
+});
+
+// ------------------------------------------------------------------ CSV
+// Shaped after each bank's export; the names and amounts are made up.
+
+const NUBANK = `Data,Valor,Identificador,Descrição
+01/12/2026,-42.90,6a1f-1,Compra no débito - ATACADAO SA
+02/12/2026,150.00,6a1f-2,"Transferência recebida pelo Pix - MARIA DA SILVA - •••.123.456-•• - BCO DO BRASIL"
+03/12/2026,-1234.56,6a1f-3,Pagamento de boleto efetuado - ALUGUEL
+`;
+
+const NUBANK_CARD = `date,title,amount
+2026-12-04,Shopee *Embalagens,35.00
+2026-12-05,Pagamento recebido,-500.00
+2026-12-06,Posto Ipiranga,120.50
+`;
+
+const INTER = `Extrato Conta Corrente
+Conta ;1234567-8
+Período ;01/12/2026 a 07/12/2026
+
+Data Lançamento;Histórico;Descrição;Valor;Saldo
+01/12/2026;Pix recebido;"Cp :12345678-JOANA";1.250,00;1.250,00
+02/12/2026;Pagamento efetuado;ENEL DISTRIBUICAO;-210,35;1.039,65
+02/12/2026;Saldo do dia;;0,00;1.039,65
+`;
+
+const MERCADO_PAGO = `INITIAL_BALANCE;CREDITS;DEBITS;FINAL_BALANCE
+0,00;300,00;-80,00;220,00
+
+RELEASE_DATE;TRANSACTION_TYPE;REFERENCE_ID;TRANSACTION_NET_AMOUNT;PARTIAL_BALANCE
+05-12-2026;Rendimentos;111;0,00;0,00
+05-12-2026;Liberação de dinheiro Venda;112;300,00;300,00
+06-12-2026;Pagamento com QR Pix FORNECEDOR LTDA;113;-80,00;220,00
+`;
+
+const DEBIT_CREDIT = `Data;Lançamento;Crédito (R$);Débito (R$)
+08/12/26;TED RECEBIDA;500,00;
+09/12/26;TARIFA PACOTE;;19,90
+`;
+
+describe("parseCsv", () => {
+  it("reads Nubank's account CSV: commas, a decimal point, and no ID in the memo", () => {
+    const s = parseCsv(NUBANK);
+    expect(s.bank).toBe("Nubank");
+    expect(s.movements.map((m) => [m.day, m.amount_cents])).toEqual([["2026-12-01", -4290], ["2026-12-02", 15000], ["2026-12-03", -123456]]);
+    expect(s.movements[1].memo).toContain("MARIA");
+    expect(s.movements[0].memo).not.toContain("6a1f");
+    expect([s.from, s.to]).toEqual(["2026-12-01", "2026-12-03"]);
+  });
+
+  it("reads Nubank's card bill as credit card expenses, leaving out the bill's payment", () => {
+    const s = parseCsv(NUBANK_CARD);
+    expect(s.movements.map((m) => [m.amount_cents, m.method])).toEqual([[-3500, "credit_card"], [-12050, "credit_card"]]);
+    const list = suggest(s, [], "2026-11-01", "2026-12-31");
+    expect(list.map((x) => [x.kind, x.payment_method, x.category])).toEqual([
+      ["expense", "credit_card", "app_fees"], ["expense", "credit_card", "transport"],
+    ]);
+  });
+
+  it("finds Inter's header below its preamble and skips the day's balance", () => {
+    const s = parseCsv(INTER);
+    expect(s.bank).toBe("Inter");
+    expect(s.movements.map((m) => [m.day, m.amount_cents])).toEqual([["2026-12-01", 125000], ["2026-12-02", -21035]]);
+    expect(s.movements[0].memo).toBe("Pix recebido · Cp :12345678-JOANA");
+  });
+
+  it("reads Mercado Pago's report past its balance block, dropping zero lines", () => {
+    const s = parseCsv(MERCADO_PAGO);
+    expect(s.bank).toBe("Mercado Pago");
+    expect(s.movements.map((m) => [m.day, m.amount_cents])).toEqual([["2026-12-05", 30000], ["2026-12-06", -8000]]);
+  });
+
+  it("reads separate credit and debit columns and two-digit years", () => {
+    const s = parseCsv(DEBIT_CREDIT);
+    expect(s.bank).toBeNull();
+    expect(s.movements.map((m) => [m.day, m.amount_cents])).toEqual([["2026-12-08", 50000], ["2026-12-09", -1990]]);
+  });
+
+  it("refuses a file with no date and amount columns", () => {
+    expect(() => parseCsv("nome;telefone\nAna;1199")).toThrow("csv_columns");
+  });
+
+  it("reads the amounts banks write", () => {
+    expect(csvCents("-1.234,56")).toBe(-123456);
+    expect(csvCents("R$ -50,00")).toBe(-5000);
+    expect(csvCents("-R$ 50,00")).toBe(-5000);
+    expect(csvCents("1,234.56")).toBe(123456);
+    expect(csvCents("-50.00")).toBe(-5000);
+    expect(csvCents("(50,00)")).toBe(-5000);
+    expect(csvCents("50,00 D")).toBe(-5000);
+    expect(csvCents("50,00 C")).toBe(5000);
+    expect(csvCents("50,00-")).toBe(-5000);
+    expect(csvCents("1.234")).toBe(123400);
+    expect(csvCents("")).toBeNull();
+    expect(csvCents("abc")).toBeNull();
+  });
+});
+
+describe("parseStatement", () => {
+  const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
+  it("tells an OFX from a CSV by its content, and says a PDF is not read yet", () => {
+    expect(parseStatement(bytes(SGML)).format).toBe("ofx");
+    expect(parseStatement(bytes(NUBANK)).format).toBe("csv");
+    expect(() => parseStatement(bytes("%PDF-1.7\n..."))).toThrow("pdf_not_yet");
   });
 });

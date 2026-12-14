@@ -774,6 +774,14 @@ export function diaryErrorText(error: unknown): string {
       pt: "Este arquivo não é OFX. No app do seu banco, exporte o extrato em OFX (às vezes aparece como Money ou Quicken).",
     }],
     ["no_movements", { en: "This statement has no movements in it.", pt: "Este extrato não tem nenhum movimento." }],
+    ["csv_columns", {
+      en: "We could not find the date and amount columns in this file. Try exporting the statement as OFX, or send us the file's first line so we can add your bank.",
+      pt: "Não encontramos as colunas de data e valor neste arquivo. Tente exportar o extrato em OFX, ou mande para a gente a primeira linha do arquivo para incluirmos o seu banco.",
+    }],
+    ["pdf_not_yet", {
+      en: "PDF statements are not read yet. In your bank's app, export the statement as OFX or CSV (Excel).",
+      pt: "Ainda não lemos extrato em PDF. No app do seu banco, exporte o extrato em OFX ou CSV (Excel).",
+    }],
     ["no_such_business", { en: "That business was not found.", pt: "Esse negócio não foi encontrado." }],
     ["business_archived", { en: "This business is archived. Bring it back under Profile to record in it.", pt: "Este negócio está arquivado. Para anotar nele, reative em Perfil." }],
     ["business_name_invalid", { en: "Give the business a name, up to 60 letters.", pt: "Dê um nome ao negócio, com até 60 letras." }],

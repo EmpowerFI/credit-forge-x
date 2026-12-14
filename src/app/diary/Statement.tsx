@@ -10,7 +10,7 @@ import { businessLabel, useBusiness } from "./businessState";
 import {
   addDays, CATEGORIES, type Category, diary, diaryErrorText, longDay, newRequestId, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
 } from "./diary";
-import { confirmedDays, decodeOfx, parseOfx, type Statement as Parsed, type Suggestion, suggest } from "./statement";
+import { confirmedDays, parseStatement, type Statement as Parsed, type Suggestion, suggest } from "./statement";
 
 // Importar extrato (PLAN_DIARY_NEXT.md, feature 2). She picks her bank's OFX;
 // it is read here, on her phone. Each movement is suggested as a sale or an
@@ -31,7 +31,7 @@ export default function Statement() {
   const today = me.data?.today;
   const since = current ? spDay(current.created_at) : undefined;
 
-  const [file, setFile] = useState<{ name: string; statement: Parsed } | null>(null);
+  const [file, setFile] = useState<{ name: string; format: "ofx" | "csv"; statement: Parsed } | null>(null);
   const [list, setList] = useState<Suggestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,11 +56,11 @@ export default function Statement() {
     reset();
     setBusy(true);
     try {
-      const statement = parseOfx(decodeOfx(await f.arrayBuffer()));
+      const { format, statement } = parseStatement(await f.arrayBuffer());
       // What she already wrote in the statement's days, to set those movements aside.
       const span = Math.min(400, Math.max(1, Math.round((Date.parse(today) - Date.parse(statement.from)) / 86_400_000) + 1));
       const history = await diary.history(span);
-      setFile({ name: f.name, statement });
+      setFile({ name: f.name, format, statement });
       setList(suggest(statement, history, since, today));
     } catch (e) {
       setError(diaryErrorText(e));
@@ -84,7 +84,7 @@ export default function Statement() {
     try {
       if (!importId.current) {
         const opened = await diary.statementStart({
-          format: "ofx", bank: file.statement.bank, from: file.statement.from, to: file.statement.to,
+          format: file.format, bank: file.statement.bank, from: file.statement.from, to: file.statement.to,
           suggested: file.statement.movements.length,
         });
         importId.current = opened.id;
@@ -135,19 +135,19 @@ export default function Statement() {
         </p>
         {!done && (
           <>
-            <input ref={input} id="statement-file" type="file" accept=".ofx,.OFX,application/x-ofx" className="sr-only"
+            <input ref={input} id="statement-file" type="file" accept=".ofx,.OFX,.csv,.CSV,.txt,application/x-ofx,text/csv" className="sr-only"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f); }} />
             <Button asChild variant={file ? "outline" : "default"} className="h-12 w-full text-base">
               <label htmlFor="statement-file" className="cursor-pointer">
                 <FileUp aria-hidden="true" />
-                {file ? tr({ en: "Choose another file", pt: "Escolher outro arquivo" }) : tr({ en: "Choose the OFX file", pt: "Escolher o arquivo OFX" })}
+                {file ? tr({ en: "Choose another file", pt: "Escolher outro arquivo" }) : tr({ en: "Choose the statement file", pt: "Escolher o arquivo do extrato" })}
               </label>
             </Button>
             {!file && (
               <p className="text-sm text-muted-foreground">
                 {tr({
-                  en: "In your bank's app, look for Statement, then Export or Share, and choose OFX.",
-                  pt: "No app do seu banco, procure Extrato, depois Exportar ou Compartilhar, e escolha OFX.",
+                  en: "In your bank's app, look for Statement, then Export or Share, and choose OFX or CSV (Excel).",
+                  pt: "No app do seu banco, procure Extrato, depois Exportar ou Compartilhar, e escolha OFX ou CSV (Excel).",
                 })}
               </p>
             )}

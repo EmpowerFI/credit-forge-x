@@ -12,6 +12,8 @@ export interface Movement {
   day: string;
   amount_cents: number;
   memo: string;
+  /** Set when the file itself says how it was paid (a credit card bill). */
+  method?: PaymentMethod;
 }
 
 export interface Statement {
@@ -107,6 +109,159 @@ export function parseOfx(text: string): Statement {
   };
 }
 
+// ------------------------------------------------------------------ CSV
+
+/**
+ * A CSV statement. Each bank writes its own, so the columns are found by
+ * their names rather than by bank: a date, then either one signed amount, an
+ * unsigned amount with a credit/debit column, or a credit and a debit column;
+ * the description is optional. The separator, the date form and the decimal
+ * mark are read from the file. A few banks are named by their header.
+ */
+export function parseCsv(text: string): Statement {
+  const rows = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter((r) => r.trim() !== "");
+  const sep = [";", ",", "\t"]
+    .map((c) => ({ c, n: rows.slice(0, 20).reduce((t, r) => t + splitRow(r, c).length - 1, 0) }))
+    .sort((a, b) => b.n - a.n)[0].c;
+  // The header is the first row, among the first fifteen, that names a date and an amount.
+  let at = -1;
+  let cols: Columns | null = null;
+  for (let i = 0; i < Math.min(rows.length, 15) && !cols; i++) {
+    cols = columns(splitRow(rows[i], sep));
+    at = i;
+  }
+  if (!cols) throw new StatementError("csv_columns");
+  const header = splitRow(rows[at], sep).map(fold).join("|");
+  const card = header === "date|title|amount"; // Nubank's credit card bill: purchases are positive.
+  const movements: Movement[] = [];
+  rows.slice(at + 1).forEach((r, i) => {
+    const f = splitRow(r, sep);
+    const day = csvDay(f[cols.date] ?? "");
+    if (!day) return;
+    const memo = cols.memo.map((c) => (f[c] ?? "").trim()).filter(Boolean).join(" · ");
+    if (/^s ?a ?l ?d ?o\b|saldo (do dia|anterior|final|em conta)/.test(fold(memo))) return;
+    let cents: number | null;
+    if (cols.amount != null) {
+      cents = csvCents(f[cols.amount] ?? "");
+      if (cents !== null && cols.type != null) {
+        const t = fold(f[cols.type] ?? "");
+        if (/^(d|deb|debito|saida|s)$/.test(t)) cents = -Math.abs(cents);
+        else if (/^(c|cred|credito|entrada|e)$/.test(t)) cents = Math.abs(cents);
+      }
+    } else {
+      const inn = csvCents(f[cols.credit!] ?? "");
+      const out = csvCents(f[cols.debit!] ?? "");
+      cents = inn ? Math.abs(inn) : out ? -Math.abs(out) : null;
+    }
+    if (cents === null || cents === 0) return;
+    if (card) {
+      if (/pagamento recebido|pagamento (da )?fatura/.test(fold(memo))) return;
+      movements.push({ id: `csv:${i}`, day, amount_cents: -cents, memo, method: "credit_card" });
+    } else {
+      movements.push({ id: `csv:${i}`, day, amount_cents: cents, memo });
+    }
+  });
+  if (movements.length === 0) throw new StatementError("no_movements");
+  const days = movements.map((m) => m.day).sort();
+  return { bank: csvBank(header), from: days[0], to: days[days.length - 1], movements };
+}
+
+interface Columns { date: number; amount?: number; type?: number; credit?: number; debit?: number; memo: number[] }
+
+function columns(cells: string[]): Columns | null {
+  const names = cells.map((c) => fold(c).trim());
+  const find = (re: RegExp, not?: RegExp) => {
+    const i = names.findIndex((n) => re.test(n) && !(not && not.test(n)));
+    return i < 0 ? undefined : i;
+  };
+  const date = find(/^(data|date|dt\b|release_date|dia\b)/, /vencimento|saldo/);
+  if (date === undefined) return null;
+  const amount = find(/^(valor|amount|quantia|montante|transaction_net_amount)/, /saldo|balance/);
+  const credit = find(/^(credito|entrada|creditos|entradas)( \(r\$\))?$/);
+  const debit = find(/^(debito|saida|debitos|saidas)( \(r\$\))?$/);
+  if (amount === undefined && (credit === undefined || debit === undefined)) return null;
+  const type = find(/^(tipo|natureza|d\/c|c\/d|tipo de lancamento)$/);
+  const memo = names
+    .map((n, i) => (/descri|histori|lancamento|title|titulo|identifica|detalhe|memo|transaction_type|estabelecimento|favorecido/.test(n)
+      && i !== date && !/^(data|date)/.test(n) ? i : -1))
+    .filter((i) => i >= 0 && !/^identificador$/.test(names[i]));
+  return { date, amount, type, credit, debit, memo };
+}
+
+/** One row, with quoted fields ("a;b" and "" for a quote). */
+function splitRow(row: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < row.length; i++) {
+    const ch = row[i];
+    if (quoted) {
+      if (ch === '"' && row[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === sep) { out.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+/** "01/12/2026", "01/12/26", "01-12-2026" or "2026-12-01", with or without a time. */
+function csvDay(raw: string): string | null {
+  const s = raw.trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/);
+  if (!m) return null;
+  const [d, mo] = [Number(m[1]), Number(m[2])];
+  if (d < 1 || d > 31 || mo < 1 || mo > 12) return null;
+  const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * An amount as a bank writes it: "-1.234,56", "R$ -50,00", "-R$ 50,00",
+ * "1,234.56", "-50.00", "(50,00)", "50,00 D" or "50,00-". Of a comma and a
+ * point, the last one is the decimal mark; a lone point before three digits
+ * is a thousands separator.
+ */
+export function csvCents(raw: string): number | null {
+  let s = raw.trim().replace(/R\$|\s/gi, "");
+  if (!s) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  if (/[dD]$/.test(s)) { neg = true; s = s.slice(0, -1); } else if (/[cC]$/.test(s)) s = s.slice(0, -1);
+  if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
+  if (/^[+-]/.test(s)) { neg = neg || s[0] === "-"; s = s.slice(1); }
+  const comma = s.lastIndexOf(",");
+  const point = s.lastIndexOf(".");
+  if (comma > point) s = s.replace(/\./g, "").replace(",", ".");
+  else if (point > comma && comma >= 0) s = s.replace(/,/g, "");
+  else if (comma < 0 && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const cents = Math.round(Number(s) * 100);
+  return neg ? -cents : cents;
+}
+
+/** The banks whose CSV header we know. */
+function csvBank(header: string): string | null {
+  if (header === "data|valor|identificador|descricao" || header === "date|title|amount") return "Nubank";
+  if (header.startsWith("data lancamento|historico|descricao|valor")) return "Inter";
+  if (header.includes("release_date") && header.includes("transaction_net_amount")) return "Mercado Pago";
+  return null;
+}
+
+// ------------------------------------------------------------------ either
+
+/** Reads the file she picked: an OFX or a CSV, whatever its extension says. */
+export function parseStatement(bytes: ArrayBuffer): { format: "ofx" | "csv"; statement: Statement } {
+  const text = decodeOfx(bytes);
+  if (/<OFX>|OFXHEADER/i.test(text)) return { format: "ofx", statement: parseOfx(text) };
+  if (/^\s*%PDF/.test(text)) throw new StatementError("pdf_not_yet");
+  return { format: "csv", statement: parseCsv(text) };
+}
+
 // ------------------------------------------------------------------ guesses
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -172,7 +327,7 @@ export function suggest(statement: Statement, history: HistoryDay[], since: stri
       const outOfRange = m.day < since || m.day > today;
       return {
         id: m.id, day: m.day, memo: m.memo, amount_cents: cents, kind,
-        payment_method: guessMethod(m.memo, kind),
+        payment_method: m.method ?? guessMethod(m.memo, kind),
         category: kind === "expense" ? guessCategory(m.memo) : undefined,
         business: !duplicate && !outOfRange,
         duplicate, outOfRange,
