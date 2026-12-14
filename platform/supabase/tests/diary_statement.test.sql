@@ -4,8 +4,9 @@
 -- Gabi's business joined the diary 20 days ago. She imports a statement and
 -- confirms movements on past days: they become lines, and the days are kept
 -- and marked as from a statement. Nothing she types may go back in time, and
--- no statement may go back before her business joined. A statement day counts
--- for a reward only once she was in a campaign (D7). Hana, another woman,
+-- a statement may go back up to 400 days, before her diary too (20270202).
+-- A statement day counts for a reward only once she was in a campaign (D7),
+-- and never when it is from before her diary began, nor for credit's sixty days. Hana, another woman,
 -- cannot write into Gabi's import.
 begin;
 set local role postgres;
@@ -16,7 +17,7 @@ select set_config(
   true
 );
 
-select plan(24);
+select plan(28);
 
 -- ------------------------------------------------------------------ fixtures
 insert into auth.users (id, email) values
@@ -27,6 +28,8 @@ insert into entrepreneurs (id, profile_id, display_name, business_name) values
   ('00000000-0000-0000-0000-0000000c0e02', '00000000-0000-0000-0000-0000000c0a02', 'pgTAP Hana', null);
 update diary_businesses set created_at = now() - interval '20 days'
  where entrepreneur_id = '00000000-0000-0000-0000-0000000c0e01';
+update entrepreneurs set created_at = now() - interval '20 days'
+ where id = '00000000-0000-0000-0000-0000000c0e01';
 
 create function pg_temp.as_user(p_uid uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
@@ -71,9 +74,15 @@ select throws_ok($$ select public.diary_statement_record((select id from k where
                      (select today - 16 from t), '[{"kind":"sale","amount_cents":100,"payment_method":"pix"}]') $$,
                  '22023', 'statement_day_out_of_range', 'a day outside the import''s period is refused');
 insert into k select 'wide', (public.diary_statement_start(null, 'ofx', null, (select today - 40 from t), (select today from t), 3) ->> 'id')::uuid;
-select throws_ok($$ select public.diary_statement_record((select id from k where key = 'wide'), gen_random_uuid(),
+select lives_ok($$ select public.diary_statement_record((select id from k where key = 'wide'), gen_random_uuid(),
                      (select today - 25 from t), '[{"kind":"sale","amount_cents":100,"payment_method":"pix"}]') $$,
-                 '22023', 'statement_day_out_of_range', 'a day before her business joined the diary is refused');
+                'a day before her diary began is recorded too');
+select is((select count(*)::integer from jsonb_array_elements(public.diary_history(31)) h where (h ->> 'day')::date = (select today - 25 from t)),
+          1, 'and shows in her history');
+insert into k select 'old', (public.diary_statement_start(null, 'ofx', null, (select today - 420 from t), (select today from t), 1) ->> 'id')::uuid;
+select throws_ok($$ select public.diary_statement_record((select id from k where key = 'old'), gen_random_uuid(),
+                     (select today - 401 from t), '[{"kind":"sale","amount_cents":100,"payment_method":"pix"}]') $$,
+                 '22023', 'statement_day_out_of_range', 'but not more than 400 days back');
 select throws_ok($$ select public.diary_statement_record((select id from k where key = 'wide'), gen_random_uuid(),
                      (select today + 1 from t), '[{"kind":"sale","amount_cents":100,"payment_method":"pix"}]') $$,
                  '22023', 'statement_day_out_of_range', 'and so is a day to come');
@@ -124,6 +133,11 @@ select is(private.campaign_days_kept('00000000-0000-0000-0000-0000000c0e01', (se
 update program_participants set starts_on = (select today - 12 from t) where email = 's-gabi@test.dev';
 select is(private.campaign_days_kept('00000000-0000-0000-0000-0000000c0e01', (select today - 15 from t), (select today - 2 from t)),
           1, 'once she was in it, the statement day counts');
+update program_participants set starts_on = (select today - 30 from t) where email = 's-gabi@test.dev';
+select is(private.campaign_days_kept('00000000-0000-0000-0000-0000000c0e01', (select today - 30 from t), (select today - 2 from t)),
+          1, 'a statement day before her diary began counts for no reward, even inside the campaign');
+select is(private.journal_days_kept('00000000-0000-0000-0000-0000000c0e01'),
+          2, 'nor for credit''s sixty days: only her diary''s own days count');
 
 select * from finish();
 rollback;

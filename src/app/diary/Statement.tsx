@@ -66,7 +66,8 @@ export default function Statement() {
     const span = Math.min(400, Math.max(1, Math.round((Date.parse(today) - Date.parse(statement.from)) / 86_400_000) + 1));
     const history = await diary.history(span);
     setFile({ name, format, statement });
-    setList(suggest(statement, history, since, today));
+    // A statement may fill up to 400 days back (20270202); days before her diary are history only.
+    setList(suggest(statement, history, addDays(today, -400), today));
   };
 
   const read = async (f: File) => {
@@ -112,8 +113,8 @@ export default function Statement() {
     setList((l) => l.map((s) => (s.outOfRange ? s : { ...s, business: business && !s.duplicate })));
 
   const days = confirmedDays(list);
-  // Movements from before the business joined the diary are shown but cannot be recorded.
-  const early = list.filter((s) => s.outOfRange && s.day < (since ?? "")).length;
+  // Movements from before the business joined the diary fill her history but count for no reward or credit.
+  const early = list.filter((s) => !s.outOfRange && s.day < (since ?? "")).length;
   const open = list.filter((s) => !s.outOfRange).length;
   const lines = days.reduce((n, d) => n + d.lines.length, 0);
 
@@ -252,8 +253,8 @@ export default function Statement() {
             {early > 0 && since && (
               <p role="status" className="rounded-lg bg-secondary px-3 py-2 text-sm">
                 {tr({
-                  en: `${early === list.length ? "All" : early} of these movements are from before ${businessLabel(current)} joined the diary (${longDay(since, "en-GB")}) and cannot be recorded. Only movements from that day on fill the diary.`,
-                  pt: `${early === list.length ? "Todos os" : early} movimentos deste extrato são de antes de ${businessLabel(current)} entrar no diário (${longDay(since, "pt-BR")}) e não podem ser registrados. Só os movimentos a partir desse dia preenchem o diário.`,
+                  en: `${early === list.length ? "All of these movements are" : early === 1 ? "1 movement is" : `${early} movements are`} from before ${businessLabel(current)} joined the diary (${longDay(since, "en-GB")}). Days from before you started the diary go into your history and reports, but count for no reward and not for credit.`,
+                  pt: `${early === list.length ? "Todos os movimentos deste extrato são" : early === 1 ? "1 movimento é" : `${early} movimentos são`} de antes de ${businessLabel(current)} entrar no diário (${longDay(since, "pt-BR")}). Dias de antes de você começar o diário vão para o histórico e os relatórios, mas não contam para recompensas nem para o crédito.`,
                 })}
               </p>
             )}
@@ -308,7 +309,7 @@ function Row({ s, onChange }: { s: Suggestion; onChange: (p: Partial<Suggestion>
       </div>
       {off ? (
         <p className="text-xs text-muted-foreground">
-          {tr({ en: "Before this business joined the diary: cannot be recorded.", pt: "Antes deste negócio entrar no diário: não dá para registrar." })}
+          {tr({ en: "More than 400 days ago, or still to come: cannot be recorded.", pt: "Mais de 400 dias atrás, ou no futuro: não dá para registrar." })}
         </p>
       ) : (
         <>
