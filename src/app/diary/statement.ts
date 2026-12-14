@@ -79,8 +79,10 @@ function tag(block: string, name: string): string | null {
   return v ? v : null;
 }
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+// One pass, so "&amp;lt;" comes back as "&lt;" and is not unescaped twice.
 const unescape = (s: string) =>
-  s.replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&apos;/gi, "'");
+  s.replace(/&(amp|lt|gt|quot|apos);/gi, (_, e: string) => ENTITIES[e.toLowerCase()]);
 
 export function parseOfx(text: string): Statement {
   if (!/<OFX>/i.test(text)) throw new StatementError("not_ofx");

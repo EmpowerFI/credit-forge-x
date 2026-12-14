@@ -68,6 +68,11 @@ describe("reading an OFX", () => {
     expect([s.from, s.to]).toEqual(["2026-12-08", "2026-12-09"]);
   });
 
+  it("unescapes once, so an escaped entity stays as written", () => {
+    const s = parseOfx(XML.replace("ALUGUEL &amp; CONDOMINIO", "LOJA &amp;lt;3 &amp; CIA"));
+    expect(s.movements[0].memo).toBe("LOJA &lt;3 & CIA");
+  });
+
   it("refuses what is not an OFX, or one with nothing in it", () => {
     expect(() => parseOfx("Data;Valor\n01/12;10")).toThrow(StatementError);
     expect(() => parseOfx("<OFX><BANKTRANLIST></BANKTRANLIST></OFX>")).toThrow("no_movements");
