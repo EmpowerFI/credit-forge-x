@@ -445,10 +445,14 @@ export const diary = {
   runPayout: async () => {
     await diaryDb.functions.invoke("reward-payout", { method: "POST" }).catch(() => undefined);
   },
-  /** A bank statement PDF, read by the AI (statement-pdf). Only after she agreed, for this file; nothing is stored. */
-  readStatementPdf: async (pdfBase64: string) => {
+  /**
+   * A bank statement PDF's masked text (maskStatement), read by the AI
+   * (statement-pdf). Only after she agreed, for this file; the PDF never leaves
+   * her phone and nothing is stored.
+   */
+  readStatementText: async (text: string) => {
     const { data, error } = await diaryDb.functions.invoke<PdfAnswer>("statement-pdf", {
-      method: "POST", body: { pdf: pdfBase64 },
+      method: "POST", body: { text },
     });
     if (error) {
       // The function answers { error: code }; that code is what the screen explains.
@@ -798,7 +802,15 @@ export function diaryErrorText(error: unknown): string {
       pt: "Ler PDF usa a inteligência artificial, que você desligou no Perfil. Ligue lá, ou exporte o extrato em OFX ou CSV.",
     }],
     ["pdf_unavailable", { en: "Reading PDFs is not available right now. Try OFX or CSV.", pt: "A leitura de PDF não está disponível agora. Tente OFX ou CSV." }],
-    ["pdf_too_large", { en: "This PDF is too large (up to 5 MB). Choose a shorter period.", pt: "Este PDF é grande demais (até 5 MB). Escolha um período menor." }],
+    ["pdf_too_large", { en: "This PDF is too large. Choose a shorter period.", pt: "Este PDF é grande demais. Escolha um período menor." }],
+    ["pdf_no_text", {
+      en: "This PDF has no text we can read: it looks like a scan or a photo. Download the statement again from your bank's app, or export it as OFX or CSV.",
+      pt: "Este PDF não tem texto que dê para ler: parece uma foto ou um documento escaneado. Baixe o extrato de novo no app do seu banco, ou exporte em OFX ou CSV.",
+    }],
+    ["pdf_locked", {
+      en: "We could not open this PDF. If it asks for a password, save it from your bank's app without one, or export the statement as OFX or CSV.",
+      pt: "Não conseguimos abrir este PDF. Se ele pede senha, salve sem senha no app do seu banco, ou exporte o extrato em OFX ou CSV.",
+    }],
     ["pdf_invalid", { en: "This file is not a PDF we can open.", pt: "Não conseguimos abrir este arquivo como PDF." }],
     ["not_a_statement", { en: "This PDF does not look like a bank statement or a card bill.", pt: "Este PDF não parece um extrato bancário nem uma fatura de cartão." }],
     ["pdf_unreadable", {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HistoryDay } from "./diary";
 import {
   confirmedDays, csvCents, decodeOfx, guessCategory, guessMethod, isPdf, ofxCents, parseCsv, parseOfx, parseStatement, StatementError,
-  statementFromPdf, suggest, toBase64,
+  linesFromPieces, maskStatement, statementFromPdf, suggest,
 } from "./statement";
 
 // The SGML form most Brazilian banks still export: a header, no closing tags
@@ -272,8 +272,64 @@ describe("PDF", () => {
     });
     expect(s.movements.map((m) => m.method)).toEqual(["credit_card", undefined]);
   });
+});
 
-  it("encodes the file as base64", () => {
-    expect(toBase64(new TextEncoder().encode("%PDF").buffer as ArrayBuffer)).toBe("JVBERg==");
+describe("a PDF's text, on her phone", () => {
+  it("puts the pieces back into lines, top to bottom and left to right", () => {
+    const at = (str: string, x: number, y: number, page = 1) => ({ str, x, y, page });
+    expect(linesFromPieces([
+      at("180,00", 524, 712), at("01/12/2026", 31, 712.4), at("PIX RECEBIDO", 123, 711),
+      at("Cliente: ANA", 30, 778), at(" ", 192, 778),
+      at("Saldo", 30, 790, 2),
+    ])).toEqual(["Cliente: ANA", "01/12/2026 PIX RECEBIDO 180,00", "Saldo"]);
+  });
+
+  // As a bank prints it: her name, documents, account and address in the
+  // header, and some of them again inside the movements.
+  const LINES = [
+    "Banco Exemplo S.A. — Extrato de conta corrente",
+    "Cliente: MARIA APARECIDA DOS SANTOS CPF 123.456.789-01",
+    "Rua das Flores, 120, apto 34 — Vila Nova",
+    "São Paulo SP CEP 01310-100",
+    "Agência 0001 Conta 12345-6",
+    "Período: 01/12/2026 a 10/12/2026 Emitido por maria.santos@email.com",
+    "01/12/2026 SALDO ANTERIOR 1.000,00",
+    "01/12/2026 PIX RECEBIDO - CLIENTE ANA PEREIRA 180,00",
+    "02/12/2026 PIX ENVIADO - Maria Aparecida Santos ***.456.789-** -50,00",
+    "03/12/2026 TED 0341 AG 1234 CC 98765-4 -200,00",
+    "04/12/2026 COMPRA CARTAO 5234 **** **** 1234 ATACADAO -312,45",
+    "05/12/2026 BOLETO 34191790010104351004791020150008 -89,90",
+    "SAC 0800 123 4567 Ouvidoria (11) 3003-4000",
+  ];
+
+  it("sends only lines with a date, an amount or the kind of document, with her details hidden", () => {
+    const text = maskStatement(LINES, "Maria Aparecida dos Santos");
+    expect(text.split("\n")).toEqual([
+      "Banco Exemplo S.A. — Extrato de conta corrente",
+      "Período: 01/12/2026 a 10/12/2026 Emitido por [oculto]",
+      "01/12/2026 SALDO ANTERIOR 1.000,00",
+      "01/12/2026 PIX RECEBIDO - CLIENTE ANA PEREIRA 180,00",
+      "02/12/2026 PIX ENVIADO - [oculto] [oculto] [oculto] [oculto] -50,00",
+      "03/12/2026 TED 0341 AG [oculto] CC [oculto] -200,00",
+      "04/12/2026 COMPRA CARTAO 5234 **** **** 1234 ATACADAO -312,45",
+      "05/12/2026 BOLETO [oculto] -89,90",
+    ]);
+    for (const secret of ["MARIA", "Aparecida", "SANTOS", "123.456", "01310", "Flores", "12345-6", "@", "3003"]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
+  it("hides her name with or without accents, and only as a whole word", () => {
+    const text = maskStatement(["01/12/2026 PIX JOSÉ CONCEIÇÃO 10,00", "02/12/2026 CONCEICAOZINHA LANCHES 5,00"], "José da Conceição");
+    expect(text).toBe("01/12/2026 PIX [oculto] [oculto] 10,00\n02/12/2026 CONCEICAOZINHA LANCHES 5,00");
+  });
+
+  it("keeps amounts written with a dot, and dates in any of the banks' forms", () => {
+    expect(maskStatement(["2026-12-01 Payment 1180.00", "15 DEZ Uber 23,90"], null)).toBe("2026-12-01 Payment 1180.00\n15 DEZ Uber 23,90");
+  });
+
+  it("refuses a PDF with no amount in its text: a scan, or not a statement", () => {
+    expect(() => maskStatement([], "Ana")).toThrow("pdf_no_text");
+    expect(() => maskStatement(["Contrato de prestação de serviços", "Assinado em 01/12/2026"], "Ana")).toThrow("pdf_no_text");
   });
 });

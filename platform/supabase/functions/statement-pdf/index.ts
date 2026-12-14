@@ -1,7 +1,9 @@
-// statement-pdf — a bank statement PDF, read by the model, for her to confirm.
+// statement-pdf — a bank statement PDF's text, read by the model, for her to confirm.
 //
 // Called by the diary in the browser (/app/diario/extrato) with her session
-// and { pdf: <base64> }, once she has confirmed that this file goes to the AI.
+// and { text }, once she has confirmed that it goes to the AI. The PDF stays on
+// her phone: the diary sends only the lines with a date or an amount, with her
+// name, documents, account, contacts and long numbers already hidden.
 // Answers { bank, from, to, card_bill, movements } and stores nothing: the
 // browser then treats them exactly as an OFX's movements. See
 // _shared/statement-pdf.ts for what is sent and how the answer is checked.
@@ -16,7 +18,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { spDate } from "../_shared/journal.ts";
 import { DEFAULT_MODEL, parseAnthropicResponse } from "../_shared/report.ts";
-import { checkStatement, MAX_PDF_BYTES, STATEMENT_TOOL, statementPdfRequest } from "../_shared/statement-pdf.ts";
+import { checkStatement, MAX_TEXT_CHARS, STATEMENT_TOOL, statementTextRequest } from "../_shared/statement-pdf.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -54,25 +56,24 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) return json({ error: "pdf_unavailable" }, 503);
 
-  let pdf: string;
+  let text: string;
   try {
-    const body = await req.json() as { pdf?: unknown };
-    pdf = typeof body?.pdf === "string" ? body.pdf.replace(/\s/g, "") : "";
+    const body = await req.json() as { text?: unknown };
+    text = typeof body?.text === "string" ? body.text.trim() : "";
   } catch {
     return json({ error: "pdf_invalid" }, 400);
   }
-  // Base64 is 4 characters for 3 bytes; a PDF starts with "%PDF" (JVBER in base64).
-  if (!pdf.startsWith("JVBER") || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdf)) return json({ error: "pdf_invalid" }, 400);
-  if (pdf.length * 3 / 4 > MAX_PDF_BYTES) return json({ error: "pdf_too_large" }, 413);
+  if (!text) return json({ error: "pdf_invalid" }, 400);
+  if (text.length > MAX_TEXT_CHARS) return json({ error: "pdf_too_large" }, 413);
 
   const model = Deno.env.get("ANTHROPIC_MODEL") || DEFAULT_MODEL;
-  const { url, init } = statementPdfRequest(apiKey, model, pdf);
+  const { url, init } = statementTextRequest(apiKey, model, text);
   let answer: unknown;
   try {
     const response = await fetch(url, { ...init, signal: AbortSignal.timeout(110_000) });
     answer = await response.json();
     if (!response.ok) {
-      // The file is hers and is never logged; the model's error is.
+      // Her statement is never logged; the model's error is.
       console.error("statement pdf: model answered", response.status, JSON.stringify(answer).slice(0, 300));
       return json({ error: "pdf_unreadable" }, 502);
     }

@@ -1,12 +1,16 @@
-// statement-pdf — the model reads a bank statement PDF into movements
-// (PLAN_DIARY_NEXT.md, feature 2, D6).
+// statement-pdf — the model reads a bank statement PDF's text into movements
+// (PLAN_DIARY_NEXT.md, feature 2, D6, as the founder narrowed it on 14 Dec).
 //
-// A PDF cannot be read in the browser the way an OFX or a CSV is, so this is
-// the one path where the statement leaves her phone. What keeps that honest:
+// The PDF itself never leaves her phone. The diary takes the text out of it
+// there, keeps only the lines with a date or an amount, and hides her name,
+// CPF/CNPJ, agency and account, e-mail, phone, CEP and every long number before
+// anything is sent. What keeps the rest honest:
 //
 //   * Only with the AI on (entrepreneurs.ai_reading), and only after she has
-//     confirmed, for this file, that it goes to the AI to be read.
-//   * Nothing is stored: not the file, not the movements. They go back to her
+//     confirmed, for this file, that its text goes to the AI to be read.
+//   * scrub() hides the patterns it can recognise once more here, in case a
+//     client did not.
+//   * Nothing is stored: not the text, not the movements. They go back to her
 //     browser, where she confirms them exactly as she does an OFX's, and only
 //     what she confirms becomes a line, without a description.
 //   * The model is asked for the movements and nothing else, and its answer is
@@ -15,7 +19,7 @@
 // Secrets: ANTHROPIC_API_KEY (without it, PDF reading is unavailable);
 // optional ANTHROPIC_MODEL, the same model the readings use.
 
-export const MAX_PDF_BYTES = 5 * 1024 * 1024;
+export const MAX_TEXT_CHARS = 200_000;
 const MAX_MOVEMENTS = 1000;
 
 export const STATEMENT_TOOL = {
@@ -51,7 +55,8 @@ export const STATEMENT_TOOL = {
 } as const;
 
 const SYSTEM = [
-  "Você lê extratos bancários e faturas de cartão brasileiros e copia os lançamentos, sem interpretar.",
+  "Você lê o texto de extratos bancários e faturas de cartão brasileiros e copia os lançamentos, sem interpretar.",
+  "O texto vem linha a linha, tirado de um PDF; dados pessoais foram trocados por [oculto]. Copie [oculto] como está.",
   "Copie cada lançamento uma vez, com a data, o valor e a descrição como estão no documento.",
   "Não inclua saldos (saldo do dia, saldo anterior, saldo final), totais, limites, juros projetados nem linhas de resumo.",
   "Se uma data não traz o ano, use o ano do período do extrato.",
@@ -59,8 +64,24 @@ const SYSTEM = [
   "Responda sempre chamando a ferramenta record_statement.",
 ].join("\n");
 
-/** The request: the PDF as a document block, and the tool the answer must come through. */
-export function statementPdfRequest(apiKey: string, model: string, pdfBase64: string): { url: string; init: RequestInit } {
+const HIDDEN = "[oculto]";
+
+/**
+ * Hides what can be recognised without knowing her: e-mail, CPF and CNPJ
+ * (whole or partly starred), CEP and phone. The diary has already done this
+ * and more on her phone; this is the second guard.
+ */
+export function scrub(text: string): string {
+  return text
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, HIDDEN)
+    .replace(/(?<![\d*])[\d*]{2}\.?[\d*]{3}\.?[\d*]{3}\/?[\d*]{4}-?[\d*]{2}(?![\d*])/g, HIDDEN)
+    .replace(/(?<![\d*])[\d*]{3}\.[\d*]{3}\.[\d*]{3}-[\d*]{2}(?![\d*])/g, HIDDEN)
+    .replace(/\b\d{5}-\d{3}\b/g, HIDDEN)
+    .replace(/(\(?\b\d{2}\)?\s?)?\b9?\d{4}-\d{4}\b/g, HIDDEN);
+}
+
+/** The request: the statement's text, and the tool the answer must come through. */
+export function statementTextRequest(apiKey: string, model: string, text: string): { url: string; init: RequestInit } {
   return {
     url: "https://api.anthropic.com/v1/messages",
     init: {
@@ -75,10 +96,7 @@ export function statementPdfRequest(apiKey: string, model: string, pdfBase64: st
         tool_choice: { type: "tool", name: STATEMENT_TOOL.name },
         messages: [{
           role: "user",
-          content: [
-            { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdfBase64 } },
-            { type: "text", text: "Copie os lançamentos deste extrato." },
-          ],
+          content: [{ type: "text", text: `Copie os lançamentos deste extrato.\n\n<extrato>\n${scrub(text)}\n</extrato>` }],
         }],
       }),
     },

@@ -110,9 +110,9 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 
 **Built (14 Dec), on dev, in PR #218 — goes to production only when the whole feature is done (founder, 14 Dec):**
 - OFX and CSV read in the browser (`src/app/diary/statement.ts`); the CSV reader finds columns by name rather than one adapter per bank, and names Nubank (account and card bill), Inter and Mercado Pago by their header. Real files from each bank are still wanted to confirm it.
-- PDF through `statement-pdf` (D6): only with the AI on, after she agrees for that file; nothing is stored. The bank's PDF carries her name and account, which the weekly tip never sends — the consent screen says so.
+- PDF through `statement-pdf` (D6): only with the AI on, after she agrees for that file; nothing is stored. Most banks export only PDF, so it stays, but the PDF never leaves her phone (founder, 14 Dec): its text is taken out there (`pdfText.ts`, pdf.js loaded on demand), only the lines with a date or an amount are kept, and her name, CPF/CNPJ, agency and account, e-mail, phone, CEP and long numbers are hidden (`maskStatement`) before the text is sent; the function hides the recognisable patterns again. She can see exactly what will be sent. A scanned PDF has no text and is refused.
 - `statement_imports`, `from_statement`, `business_record` with an import id (20270130). A statement fills days only from when the business joined the diary, protecting credit's 60-day rule. No description is stored at all.
-- D7 via `private.day_kept_for_a_reward` in every reward and payout path; the sponsor view shows statement days apart (20270201, and the console's port); the month's .csv gains *Origem* (20270131).
+- D7 via `private.day_kept_for_a_reward` in every reward and payout path; the month's .csv gains *Origem* (20270131). The sponsor view does NOT split statement days from days written on the day (founder, 14 Dec: what matters is the days recorded, not how they came in); the split was built and reverted, and never reached production.
 
 **What she does.** *Importar extrato* on Today: she chooses the file and the business. The diary lists each movement as a suggestion (date, amount, description). For each one she confirms:
 - business or personal,

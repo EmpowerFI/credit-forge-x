@@ -254,7 +254,7 @@ function csvBank(header: string): string | null {
 
 // ------------------------------------------------------------------ PDF
 
-/** A PDF starts with "%PDF". It cannot be read here: the statement-pdf function reads it, with her consent. */
+/** A PDF starts with "%PDF". Its text is taken out on her phone (pdfText.ts); only masked lines go to statement-pdf. */
 export const isPdf = (bytes: ArrayBuffer) => new TextDecoder("ascii").decode(bytes.slice(0, 1024)).includes("%PDF");
 
 /** What statement-pdf answers. */
@@ -276,12 +276,67 @@ export function statementFromPdf(a: PdfAnswer): Statement {
   };
 }
 
-/** The file as base64, for the function. */
-export function toBase64(bytes: ArrayBuffer): string {
-  const u8 = new Uint8Array(bytes);
-  let bin = "";
-  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-  return btoa(bin);
+/** One piece of a PDF page's text, where it sits: what pdf.js gives. */
+export interface TextPiece { str: string; x: number; y: number; page: number }
+
+/** The pieces as the lines a person reads: grouped by page and height, left to right. */
+export function linesFromPieces(pieces: TextPiece[]): string[] {
+  const rows: { page: number; y: number; parts: { x: number; str: string }[] }[] = [];
+  for (const p of pieces) {
+    if (!p.str.trim()) continue;
+    const row = rows.find((r) => r.page === p.page && Math.abs(r.y - p.y) <= 3);
+    if (row) row.parts.push({ x: p.x, str: p.str });
+    else rows.push({ page: p.page, y: p.y, parts: [{ x: p.x, str: p.str }] });
+  }
+  rows.sort((a, b) => a.page - b.page || b.y - a.y);
+  return rows.map((r) => r.parts.sort((a, b) => a.x - b.x).map((q) => q.str.trim()).join(" ").replace(/\s+/g, " "));
+}
+
+export const HIDDEN = "[oculto]";
+const MAX_TEXT_CHARS = 200_000;
+const AMOUNT = /\d[.,]\d{2}(?!\d)/;
+const DATE = /\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\s*(?:de\s+)?(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)/i;
+const HEADING = /\b(?:fatura|extrato|cart[aã]o de cr[eé]dito|banco)\b/i;
+const NAME_JOINERS = new Set(["da", "de", "do", "das", "dos", "del", "e"]);
+const ACCENTS: Record<string, string> = { a: "aáàâãä", e: "eéèêë", i: "iíìîï", o: "oóòôõö", u: "uúùûü", c: "cç" };
+
+/** Her name, word by word, matched with or without accents. */
+function nameMatcher(name: string | null | undefined): RegExp | null {
+  const words = fold(name ?? "").split(/[^a-z]+/).filter((w) => w.length >= 3 && !NAME_JOINERS.has(w));
+  if (words.length === 0) return null;
+  const alt = words.map((w) => [...w].map((ch) => (ACCENTS[ch] ? `[${ACCENTS[ch]}]` : ch)).join(""));
+  return new RegExp(`(?<!\\p{L})(?:${alt.join("|")})(?!\\p{L})`, "giu");
+}
+
+/** Hides what identifies her or her account in one line. */
+function maskLine(line: string, name: RegExp | null): string {
+  let s = line
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, HIDDEN)
+    .replace(/(?<![\d*])[\d*]{2}\.?[\d*]{3}\.?[\d*]{3}\/?[\d*]{4}-?[\d*]{2}(?![\d*])/g, HIDDEN)
+    .replace(/(?<![\d*])[\d*]{3}\.[\d*]{3}\.[\d*]{3}-[\d*]{2}(?![\d*])/g, HIDDEN)
+    .replace(/\b\d{5}-\d{3}\b/g, HIDDEN)
+    .replace(/(\(?\b\d{2}\)?\s?)?\b9?\d{4}-\d{4}\b/g, HIDDEN)
+    .replace(/\b(ag[eê]ncia|ag\.?|conta(?:\s+corrente)?|c\/c|cc)(\s*(?:n[º°o.]*)?\s*:?\s*)[\dxX][\dxX.\-/]*/gi, `$1$2${HIDDEN}`)
+    // Any other run of five digits or more, unless it is a date: account and
+    // card numbers, transaction codes. Amounts (",dd" or ".dd" at the end) are left alone.
+    .replace(/(?<![\d.,/])\d[\d.\-/]{3,}\d(?![\d,])/g, (run) =>
+      (run.replace(/\D/g, "").length < 5 || /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$|^\d{4}-\d{2}-\d{2}$|^\d+\.\d{2}$/.test(run) ? run : HIDDEN));
+  if (name) s = s.replace(name, HIDDEN);
+  return s;
+}
+
+/**
+ * What of a statement PDF's text may go to the AI: only the lines with a
+ * date, an amount or the kind of document, each with her name, CPF/CNPJ,
+ * agency and account, e-mail, phone, CEP and long numbers hidden. Her address
+ * and the rest of the header have neither a date nor an amount and stay here.
+ */
+export function maskStatement(lines: string[], name: string | null | undefined): string {
+  const matcher = nameMatcher(name);
+  const kept = lines.filter((l) => AMOUNT.test(l) || DATE.test(l) || HEADING.test(l)).map((l) => maskLine(l, matcher));
+  const text = kept.join("\n").slice(0, MAX_TEXT_CHARS);
+  if (!AMOUNT.test(text)) throw new StatementError("pdf_no_text");
+  return text;
 }
 
 // ------------------------------------------------------------------ either

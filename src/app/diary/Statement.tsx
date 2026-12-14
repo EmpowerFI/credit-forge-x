@@ -11,13 +11,15 @@ import {
   addDays, CATEGORIES, type Category, diary, diaryErrorText, longDay, newRequestId, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
 } from "./diary";
 import {
-  confirmedDays, isPdf, parseStatement, type Statement as Parsed, statementFromPdf, type Suggestion, suggest, toBase64,
+  confirmedDays, isPdf, maskStatement, parseStatement, type Statement as Parsed, statementFromPdf, type Suggestion, suggest,
 } from "./statement";
+import { pdfLines } from "./pdfText";
 
 // Importar extrato (PLAN_DIARY_NEXT.md, feature 2). She picks her bank's OFX
-// or CSV; it is read here, on her phone. A PDF cannot be: only with the AI on,
-// and once she agrees for that file, it goes to statement-pdf to be read, and
-// nothing is kept (D6). Each movement is suggested as a sale or an
+// or CSV; it is read here, on her phone. A PDF's text is taken out here too,
+// cut to the lines with a date or an amount and with what identifies her
+// hidden (maskStatement); only that text, with the AI on and once she agrees
+// for that file, goes to statement-pdf to be read, and nothing is kept (D6). Each movement is suggested as a sale or an
 // expense of the business on screen; she sets aside what was personal and
 // confirms the rest. Only those lines are sent, one call per day, without the
 // bank's description.
@@ -36,8 +38,8 @@ export default function Statement() {
   const since = current ? spDay(current.created_at) : undefined;
 
   const [file, setFile] = useState<{ name: string; format: "ofx" | "csv" | "pdf"; statement: Parsed } | null>(null);
-  // A PDF waiting for her yes before it is sent to be read.
-  const [pdf, setPdf] = useState<{ name: string; bytes: ArrayBuffer } | null>(null);
+  // A PDF's masked text, waiting for her yes before it is sent to be read.
+  const [pdf, setPdf] = useState<{ name: string; text: string } | null>(null);
   const [list, setList] = useState<Suggestion[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,8 +77,8 @@ export default function Statement() {
       const bytes = await f.arrayBuffer();
       if (isPdf(bytes)) {
         if (me.data?.ai_reading === false) throw new Error("ai_off");
-        if (bytes.byteLength > 5 * 1024 * 1024) throw new Error("pdf_too_large");
-        setPdf({ name: f.name, bytes });
+        if (bytes.byteLength > 15 * 1024 * 1024) throw new Error("pdf_too_large");
+        setPdf({ name: f.name, text: maskStatement(await pdfLines(bytes), me.data?.name) });
         return;
       }
       const { format, statement } = parseStatement(bytes);
@@ -88,13 +90,13 @@ export default function Statement() {
     }
   };
 
-  /** She said yes for this PDF: it is read by the AI, and comes back as movements to confirm. */
+  /** She said yes for this PDF: its masked text is read by the AI, and comes back as movements to confirm. */
   const readPdf = async () => {
     if (!pdf) return;
     setBusy(true);
     setError(null);
     try {
-      const answer = await diary.readStatementPdf(toBase64(pdf.bytes));
+      const answer = await diary.readStatementText(pdf.text);
       await show(pdf.name, "pdf", statementFromPdf(answer));
       setPdf(null);
     } catch (e) {
@@ -186,10 +188,14 @@ export default function Statement() {
                 </p>
                 <p className="text-sm">
                   {tr({
-                    en: "A PDF cannot be read on the phone. To read it, we send the file to the AI service, which copies the movements. The file carries what your bank prints on it, such as your name and account. We do not keep the file: the movements come back to you here, and only those you confirm are saved, without the description.",
-                    pt: "PDF não dá para ler no celular. Para ler, enviamos o arquivo ao serviço de inteligência artificial, que copia os movimentos. O arquivo leva o que o seu banco imprime nele, como seu nome e sua conta. Nós não guardamos o arquivo: os movimentos voltam para você aqui, e só os que você confirmar são guardados, sem a descrição.",
+                    en: "The PDF stays on this phone. We send the AI service only its lines with a date or an amount, after hiding your name, CPF, agency, account, address, e-mail, phone and long numbers. The AI copies the movements; they come back to you here, and only those you confirm are saved, without the description. We do not keep the text.",
+                    pt: "O PDF fica neste celular. Enviamos ao serviço de inteligência artificial só as linhas com data ou valor, depois de esconder seu nome, CPF, agência, conta, endereço, e-mail, telefone e números longos. A IA copia os movimentos; eles voltam para você aqui, e só os que você confirmar são guardados, sem a descrição. Nós não guardamos o texto.",
                   })}
                 </p>
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-medium text-primary">{tr({ en: "See exactly what will be sent", pt: "Ver exatamente o que será enviado" })}</summary>
+                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-secondary p-2 font-mono text-xs">{pdf.text}</pre>
+                </details>
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" className="h-11" disabled={busy} onClick={reset}>{tr({ en: "Cancel", pt: "Cancelar" })}</Button>
                   <Button className="h-11" disabled={busy} onClick={() => void readPdf()}>{tr({ en: "Read with the AI", pt: "Ler com IA" })}</Button>
@@ -199,8 +205,8 @@ export default function Statement() {
             {!file && !pdf && (
               <p className="text-sm text-muted-foreground">
                 {tr({
-                  en: "In your bank's app, look for Statement, then Export or Share. OFX or CSV (Excel) are read on this phone; a PDF is read by the AI.",
-                  pt: "No app do seu banco, procure Extrato, depois Exportar ou Compartilhar. OFX ou CSV (Excel) são lidos neste celular; PDF é lido pela inteligência artificial.",
+                  en: "In your bank's app, look for Statement, then Export or Share. OFX or CSV (Excel) are read on this phone; a PDF is read by the AI, without your personal details.",
+                  pt: "No app do seu banco, procure Extrato, depois Exportar ou Compartilhar. OFX ou CSV (Excel) são lidos neste celular; PDF é lido pela inteligência artificial, sem seus dados pessoais.",
                 })}
               </p>
             )}
