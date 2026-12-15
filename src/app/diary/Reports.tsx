@@ -271,19 +271,16 @@ const KINDS = [
     id: "variable",
     categories: ["stock", "packaging", "fees", "app_fees", "transport", "marketing"],
     label: { en: "Variable expenses", pt: "Gastos variáveis" },
-    hint: { en: "Go up and down with your sales", pt: "Sobem e descem junto com as vendas" },
   },
   {
     id: "fixed",
     categories: ["rent_utilities", "staff", "debt"],
     label: { en: "Fixed expenses", pt: "Gastos fixos" },
-    hint: { en: "Come every month, whether you sell or not", pt: "Vêm todo mês, vendendo ou não" },
   },
   {
     id: "other",
     categories: ["equipment", "other", null],
     label: { en: "Other expenses", pt: "Outros gastos" },
-    hint: { en: "Equipment and what has no category", pt: "Equipamentos e o que ficou sem categoria" },
   },
 ] as const;
 
@@ -316,8 +313,6 @@ export function Statement({ s }: { s: MonthStatement }) {
     return KINDS.find((k) => (k.categories as readonly (string | null)[]).includes(category))?.id ?? "other";
   };
   const linesOf = (k: Kind): Lines => s.expenses_by_category.filter((e) => kindOf(e.category) === k.id);
-  const steadyMarketing = s.marketing_fixed && linesOf(KINDS[1]).some((e) => e.category === "marketing");
-  const variable = linesOf(KINDS[0]).reduce((n, e) => n + e.cents, 0);
   const methods = PAYMENT_METHODS.filter((m) => (s.sales_by_method[m.id] ?? 0) > 0);
   const empty = s.sales_cents === 0 && s.expenses_cents === 0;
 
@@ -339,24 +334,7 @@ export function Statement({ s }: { s: MonthStatement }) {
 
             {s.expenses_cents > 0 && <Heading>{tr({ en: "What went out", pt: "O que saiu" })}</Heading>}
             {KINDS.map((k) => (
-              <KindLines key={k.id} kind={k} lines={linesOf(k)}>
-                {k.id === "fixed" && steadyMarketing && (
-                  <p className="pl-4 text-xs text-muted-foreground">
-                    {tr({
-                      en: "Advertising is here because you spent about the same on it in each of the last three months.",
-                      pt: "Divulgação está aqui porque você gastou quase o mesmo valor com ela em cada um dos últimos três meses.",
-                    })}
-                  </p>
-                )}
-                {k.id === "variable" && variable > 0 && s.sales_cents > 0 && (
-                  <p className="pl-4 text-xs text-muted-foreground">
-                    {tr({
-                      en: `Of every R$ 100 you sold, R$ ${per100(variable, s.sales_cents)} went on these.`,
-                      pt: `De cada R$ 100 que você vendeu, R$ ${per100(variable, s.sales_cents)} foram para estes gastos.`,
-                    })}
-                  </p>
-                )}
-              </KindLines>
+              <KindLines key={k.id} kind={k} lines={linesOf(k)} />
             ))}
 
             <dl className="space-y-1 pt-2">
@@ -396,9 +374,6 @@ export function Statement({ s }: { s: MonthStatement }) {
   );
 }
 
-/** "R$ 38": a share of R$ 100, whole reais. */
-const per100 = (part: number, whole: number) => String(Math.round((part / whole) * 100));
-
 /**
  * The month in one sentence, before the lines: sold, spent, and what was left,
  * each amount in the colour its line wears below -- sales blue, expenses
@@ -426,20 +401,18 @@ function Heading({ children }: { children: string }) {
 }
 
 /** One kind of expense: its total, what it means in a few words, and each category in it. */
-function KindLines({ kind, lines, children }: { kind: Kind; lines: Lines; children?: ReactNode }) {
+function KindLines({ kind, lines }: { kind: Kind; lines: Lines }) {
   if (!lines.length) return null;
   return (
     <div className="space-y-1 pt-1">
       <dl className="space-y-1">
         <Line minus tone="expense" label={tr(kind.label)} cents={lines.reduce((n, e) => n + e.cents, 0)} />
       </dl>
-      <p className="pl-4 text-xs text-muted-foreground">{tr(kind.hint)}</p>
       <dl className="space-y-1">
         {lines.map((e) => (
           <Line key={e.category ?? "none"} sub label={e.category ? categoryLabel(e.category) : tr({ en: "No category", pt: "Sem categoria" })} cents={e.cents} />
         ))}
       </dl>
-      {children}
     </div>
   );
 }

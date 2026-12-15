@@ -28,11 +28,15 @@ describe("the month report's marketing", () => {
     expect(within(block(/Fixed expenses|Gastos fixos/)).queryByText(/Advertising|Divulgação/)).toBeNull();
   });
 
-  it("is fixed when she spent about the same on it three months running, and says why", () => {
+  it("is fixed when she spent about the same on it three months running", () => {
     render(<Statement s={{ ...month, marketing_fixed: true }} />);
     const fixed = block(/Fixed expenses|Gastos fixos/);
     expect(within(fixed).getAllByText(/Advertising|Divulgação/).length).toBeGreaterThan(0);
-    expect(within(fixed).getByText(/last three months|últimos três meses/)).toBeTruthy();
     expect(within(block(/Variable expenses|Gastos variáveis/)).queryByText(/Advertising|Divulgação/)).toBeNull();
+  });
+
+  it("is not explained: the lines speak for themselves", () => {
+    render(<Statement s={{ ...month, marketing_fixed: true }} />);
+    expect(screen.queryByText(/up and down|Sobem e descem|whether you sell|vendendo ou não|De cada R\$ 100|Of every R\$ 100|últimos três meses/)).toBeNull();
   });
 });
