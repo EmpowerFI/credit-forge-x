@@ -54,6 +54,58 @@ export interface DiaryBusiness extends BusinessProfile {
   created_at: string;
 }
 
+/** One option of Conexões' list (20270205), her sector's first. */
+export interface MatchOption {
+  slug: string;
+  label_pt: string;
+  label_en: string;
+  /** For her business's sector. */
+  mine: boolean;
+  /** For every business. */
+  general: boolean;
+}
+
+/** What a business offers and looks for in Conexões, and whether it may be contacted. */
+export interface MatchProfile {
+  /** In Conexões and seeing the others: visible, with something chosen (D9). */
+  joined: boolean;
+  offers: string[];
+  wants: string[];
+  visible: boolean;
+  whatsapp_ok: boolean;
+  /** Her number as she confirmed it, or her app phone as a suggestion. */
+  whatsapp: string | null;
+  /** Taken out by the console after a report. */
+  removed: boolean;
+}
+
+/** A business that fits hers. Never a woman's name nor a number. */
+export interface Match {
+  business_id: string;
+  name: string | null;
+  sector: string | null;
+  city: string | null;
+  state: string | null;
+  /** What it offers that she looks for. */
+  they_offer: string[];
+  /** What it looks for that she offers. */
+  they_want: string[];
+  mutual: boolean;
+  can_contact: boolean;
+}
+
+export type MatchReportReason = "spam" | "fake" | "abuse" | "other";
+
+/** +5511987654321 as she writes it: (11) 98765-4321. */
+export function phoneText(e164: string | null): string {
+  const d = (e164 ?? "").replace(/\D/g, "").replace(/^55/, "");
+  if (d.length < 10) return d;
+  return `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`;
+}
+
+/** Conexões' queries, per business: switching business reads the other's. */
+export const conexoesKey = (businessId: string | undefined) => ["diary", "conexoes", businessId ?? "first"] as const;
+
 /**
  * The business the diary's calls are about. Every call that reads or writes a
  * business's lines, days or settings sends it; without one, the server reads
@@ -424,6 +476,23 @@ export const diary = {
   /** Her days, whichever business kept them: what the campaign counts. Lines are not included. */
   herDays: (days = 7) => call<HistoryDay[]>("diary_her_days", { p_days: days }),
   businesses: () => call<DiaryBusiness[]>("diary_businesses"),
+  matchOptions: () => call<MatchOption[]>("diary_match_options", { p_business_id: selectedBusiness }),
+  matchProfile: () => call<MatchProfile>("diary_match_profile", { p_business_id: selectedBusiness }),
+  matchProfileSet: (p: { offers: string[]; wants: string[]; visible: boolean; whatsappOk: boolean; whatsapp: string | null }) =>
+    call<MatchProfile>("diary_match_profile_set", {
+      p_business_id: selectedBusiness, p_offers: p.offers, p_wants: p.wants, p_visible: p.visible,
+      p_whatsapp_ok: p.whatsappOk, p_whatsapp: p.whatsappOk ? p.whatsapp : null,
+    }),
+  matches: () => call<{ joined: boolean; matches: Match[] }>("diary_matches", { p_business_id: selectedBusiness }),
+  /** The wa.me link to a business that allowed it; at most 5 businesses a day. */
+  matchContact: (other: string) =>
+    call<{ url: string }>("diary_match_contact", { p_business_id: selectedBusiness, p_other_business_id: other }),
+  matchHide: (other: string) =>
+    call<{ status: string }>("diary_match_hide", { p_business_id: selectedBusiness, p_other_business_id: other }),
+  matchReport: (other: string, reason: MatchReportReason, details: string | null) =>
+    call<{ status: string }>("diary_match_report", {
+      p_business_id: selectedBusiness, p_other_business_id: other, p_reason: reason, p_details: details,
+    }),
   addBusiness: (profile: BusinessProfile) => call<DiaryBusiness>("diary_business_add", { p_profile: profile }),
   updateBusiness: (id: string, profile: BusinessProfile) =>
     call<DiaryBusiness>("diary_business_update", { p_business_id: id, p_profile: profile }),
@@ -857,6 +926,13 @@ export function diaryErrorText(error: unknown): string {
       pt: "Ainda não lemos extrato em PDF. No app do seu banco, exporte o extrato em OFX ou CSV (Excel).",
     }],
     ["no_such_business", { en: "That business was not found.", pt: "Esse negócio não foi encontrado." }],
+    ["match_options_invalid", { en: "Choose from the list, up to 10 in each.", pt: "Escolha na lista, até 10 em cada." }],
+    ["match_phone_invalid", { en: "Write your WhatsApp with the area code, e.g. (11) 98765-4321.", pt: "Escreva o seu WhatsApp com DDD, ex.: (11) 98765-4321." }],
+    ["match_removed", { en: "Your business was taken out of Conexões.", pt: "Seu negócio foi retirado de Conexões." }],
+    ["match_not_joined", { en: "Choose what you offer or look for first.", pt: "Escolha primeiro o que você oferece ou procura." }],
+    ["match_no_contact", { en: "This business does not take WhatsApp contact now.", pt: "Este negócio não está recebendo contato pelo WhatsApp agora." }],
+    ["match_contact_limit", { en: "You reached today's 5 contacts. Try again tomorrow.", pt: "Você chegou aos 5 contatos de hoje. Tente de novo amanhã." }],
+    ["match_report_invalid", { en: "Choose a reason.", pt: "Escolha um motivo." }],
     ["business_archived", { en: "This business is archived. Bring it back under Profile to record in it.", pt: "Este negócio está arquivado. Para anotar nele, reative em Perfil." }],
     ["business_name_invalid", { en: "Give the business a name, up to 60 letters.", pt: "Dê um nome ao negócio, com até 60 letras." }],
     ["too_many_businesses", { en: "You can keep up to 5 businesses at once. Archive one to add another.", pt: "Você pode ter até 5 negócios ao mesmo tempo. Arquive um para adicionar outro." }],
