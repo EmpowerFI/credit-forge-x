@@ -559,6 +559,8 @@ export interface MonthStatement {
   sales_by_method: Partial<Record<PaymentMethod, number>>;
   expenses_by_category: { category: Category | null; group: "cogs" | "opex" | "staff" | "investment" | "financing" | null; cents: number }[];
   expenses_cents: number;
+  /** Marketing counts as fixed this month: about the same in each of the last three complete months (absent before 20270204). */
+  marketing_fixed?: boolean;
   /** Sales less the business's expenses, before her salary. */
   result_cents: number;
   salary_cents: number | null;

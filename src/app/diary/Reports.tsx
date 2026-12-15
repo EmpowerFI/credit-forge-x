@@ -262,18 +262,20 @@ function monthName(period: string) {
  * Her expenses in three kinds she can tell apart without accounting words:
  * those that follow her sales (more sales, more of them), those that come every
  * month whether she sells or not, and the rest (equipment, anything without a
- * category). A loan instalment comes every month, so it is fixed.
+ * category). A loan instalment comes every month, so it is fixed. Marketing
+ * is variable unless the server finds she spent about the same on it in each
+ * of the last three complete months (marketing_fixed, 20270204).
  */
 const KINDS = [
   {
     id: "variable",
-    categories: ["stock", "packaging", "fees", "app_fees", "transport"],
+    categories: ["stock", "packaging", "fees", "app_fees", "transport", "marketing"],
     label: { en: "Variable expenses", pt: "Gastos variáveis" },
     hint: { en: "Go up and down with your sales", pt: "Sobem e descem junto com as vendas" },
   },
   {
     id: "fixed",
-    categories: ["rent_utilities", "staff", "marketing", "debt"],
+    categories: ["rent_utilities", "staff", "debt"],
     label: { en: "Fixed expenses", pt: "Gastos fixos" },
     hint: { en: "Come every month, whether you sell or not", pt: "Vêm todo mês, vendendo ou não" },
   },
@@ -307,10 +309,14 @@ function SessionsCard() {
   );
 }
 
-function Statement({ s }: { s: MonthStatement }) {
-  const linesOf = (k: Kind): Lines => s.expenses_by_category.filter((e) => (k.categories as readonly (string | null)[]).includes(e.category)
+export function Statement({ s }: { s: MonthStatement }) {
+  const kindOf = (category: string | null): Kind["id"] => {
+    if (category === "marketing" && s.marketing_fixed) return "fixed";
     // A category this screen does not know yet still counts, under "Outros".
-    || (k.id === "other" && !KINDS.some((o) => (o.categories as readonly (string | null)[]).includes(e.category))));
+    return KINDS.find((k) => (k.categories as readonly (string | null)[]).includes(category))?.id ?? "other";
+  };
+  const linesOf = (k: Kind): Lines => s.expenses_by_category.filter((e) => kindOf(e.category) === k.id);
+  const steadyMarketing = s.marketing_fixed && linesOf(KINDS[1]).some((e) => e.category === "marketing");
   const variable = linesOf(KINDS[0]).reduce((n, e) => n + e.cents, 0);
   const methods = PAYMENT_METHODS.filter((m) => (s.sales_by_method[m.id] ?? 0) > 0);
   const empty = s.sales_cents === 0 && s.expenses_cents === 0;
@@ -334,6 +340,14 @@ function Statement({ s }: { s: MonthStatement }) {
             {s.expenses_cents > 0 && <Heading>{tr({ en: "What went out", pt: "O que saiu" })}</Heading>}
             {KINDS.map((k) => (
               <KindLines key={k.id} kind={k} lines={linesOf(k)}>
+                {k.id === "fixed" && steadyMarketing && (
+                  <p className="pl-4 text-xs text-muted-foreground">
+                    {tr({
+                      en: "Advertising is here because you spent about the same on it in each of the last three months.",
+                      pt: "Divulgação está aqui porque você gastou quase o mesmo valor com ela em cada um dos últimos três meses.",
+                    })}
+                  </p>
+                )}
                 {k.id === "variable" && variable > 0 && s.sales_cents > 0 && (
                   <p className="pl-4 text-xs text-muted-foreground">
                     {tr({
