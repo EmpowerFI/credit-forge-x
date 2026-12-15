@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react";
-import { brl } from "../diary/diary";
+import { brl, WEEK_GOAL_PARKED } from "../diary/diary";
 import SponsorLogo from "../diary/SponsorLogo";
 import { tr } from "../i18n";
 import {
@@ -294,7 +294,7 @@ export default function Dashboard({ data, face }: { data: ImpactLive; face?: Cam
                 value={p.days_per_week == null ? "—" : p.days_per_week.toLocaleString("pt-BR")} />
               <Tile label={tr({ en: "Median streak", pt: "Sequência mediana" })}
                 value={p.median_streak == null ? "—" : `${p.median_streak.toLocaleString("pt-BR")} ${tr({ en: "days", pt: "dias" })}`} />
-              <Tile label={tr({ en: "Weekly goals met", pt: "Metas semanais cumpridas" })} value={`${p.goals_met}/${p.goals_set}`} />
+              {!WEEK_GOAL_PARKED && <Tile label={tr({ en: "Weekly goals met", pt: "Metas semanais cumpridas" })} value={`${p.goals_met}/${p.goals_set}`} />}
             </div>
           </Card>
 
