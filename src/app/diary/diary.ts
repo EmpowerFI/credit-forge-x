@@ -322,6 +322,27 @@ export interface HistoryEntry {
   voided: boolean;
 }
 
+/**
+ * Her Atestado de engajamento (20270203): building until sixty days of diary,
+ * issued at sixty, complete at ninety. An attestation that she kept her diary,
+ * never of credit.
+ */
+export interface Attestation {
+  status: "building" | "issued" | "complete";
+  days_kept: number;
+  issue_days: number;
+  complete_days: number;
+  since: string;
+  to: string;
+  issued_on: string | null;
+  completed_on: string | null;
+  business: { name: string | null; sector: string | null; city: string | null; state: string | null } | null;
+  months: { period: string; complete: boolean; days_kept: number; sales_cents: number; expenses_cents: number; result_cents: number }[];
+  payment: { method: PaymentMethod; lines: number; cents: number; total_lines: number } | null;
+  biggest_fixed: { category: Category; cents: number } | null;
+  biggest_variable: { category: Category; cents: number } | null;
+}
+
 /** The money that moved on a day: lines paid on the spot, and instalments falling due that day. */
 export interface DayCash {
   sales_cents: number;
@@ -433,6 +454,8 @@ export const diary = {
   sessionUndo: (day: string) => call<SessionCounts>("diary_session_undo", { p_day: day, ...biz() }),
   month: () => call<MonthSoFar>("diary_month", biz()),
   statement: (period?: string) => call<MonthStatement>("diary_month_statement", { ...(period ? { p_period: period } : {}), ...biz() }),
+  /** Her Atestado de engajamento (20270203): her days, and the chosen business's money since her diary began. */
+  attestation: () => call<Attestation>("diary_attestation", biz()),
   monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period, ...biz() }),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents, ...biz() }),
   setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days, ...biz() }),
