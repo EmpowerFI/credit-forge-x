@@ -1,7 +1,7 @@
 # The diary's next four features — plan
 
 **Source:** founder's brief, 9 Dec 2026.
-**Status, 9 Dec:** the founder accepted every recommendation (D1–D9 as below). Feature 4 is in production (PR #214). The weekly AI tip is parked (PR #215). Feature 3 is built on `feat/diary-more-than-one-business` and tested locally; not yet on dev.
+**Status, 15 Dec: all four features, and the engagement attestation (5), are in production.** 4 on 9 Dec (PR #214); 3 on 10 Dec (PRs #216 and #217); 2 on 14 Dec (PR #218); 5 on 15 Dec (PRs #219, #220); 1 on 15 Dec (PR #222, console PR #49). Parked: the weekly AI tip (PR #215, 9 Dec) and the week's goal (PR #221, 15 Dec). The founder accepted every recommendation (D1–D9 as below).
 
 | # | Feature | Size | Depends on |
 |---|---|---|---|
@@ -40,7 +40,7 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 
 **Founder's decision (14 Dec):** sixty days of diary attest that she kept it, not that she is ready for a loan. There is no financial model yet.
 
-**Built (15 Dec), on dev:**
+**In production since 15 Dec (PRs #219 and #220, migrations 20270203 and 20270204; console PR #47):**
 - Migration `20270203000000_an_attestation_of_engagement_not_of_credit.sql`: `diary_attestation(p_business_id)` returns her status (being built until 60 days, issued at 60, complete at 90), the days in her diary (a statement's days before it do not count), and the chosen business's money from her diary's first day: month by month sales, expenses and balance (counted as the month statement counts them), how her clients pay most often (by line), and her biggest fixed and variable expense. `private.expense_nature` follows the month report's split (`Reports.tsx` KINDS), except marketing: variable by default, and fixed in the attestation only when, in each of the last three complete months, she spent on it within 10% of the three months' average (`private.marketing_is_steady`, founder decision 15 Dec). Since 20270204 the month report follows the same rule through one helper, `private.marketing_is_fixed(business, month)`: the three complete months up to the month shown (the three before it while it runs). `diary_month_statement` returns `marketing_fixed`, The report shows the lines without explaining the kinds (founder, 15 Dec: too much explanation).
 - No credit offer goes to a partner, at any number of days: `private.credit_offers_paused()` returns true and `share_propose` refuses with `credit_offers_paused` (P0001, so the automatic proposal leaves the benefit waiting). `share_candidates` says `credit_paused`. To lift it, a migration makes the function return false.
 - The app: **Minha conta > Atestado de engajamento** (`src/app/diary/Attestation.tsx`), a passport page with the stamp, the days against 60 and 90, the months, and the three highlights. It says it is not a credit analysis.
@@ -54,7 +54,7 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 
 **What she gets.** On **Reports**, under a month she has recorded, a button *Baixar planilha (.csv)*. The file opens in Excel, Google Sheets and Numbers.
 
-**Built (9 Dec):** `diary_month_export` (migration `20270127000000`, pgTAP `diary_month_export.test.sql`, 16 tests), `src/app/diary/monthCsv.ts` (7 vitest tests) and the button on Reports.
+**In production since 9 Dec (PR #214):** `diary_month_export` (migration `20270127000000`, pgTAP `diary_month_export.test.sql`, 16 tests), `src/app/diary/monthCsv.ts` (7 vitest tests) and the button on Reports.
 
 **Who gets it: "registered the month" is the rule that already exists.** `journal_month_status` counts a month when no calendar week in it is missing more than one day. Days off and "no activity" days count. The same rule closes the month for the credit engine, so one definition serves both. While the month is still open, or it falls short, the button is replaced by one line saying why and how many days are missing. **D1 (accepted):** this rule, with one addition from the founder's 06/12 decision (20270126): a day her business does not open counts as filled. The month must also have ended, with at least one day recorded.
 
@@ -105,7 +105,7 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 - pgTAP: the backfill gives every woman exactly one business; lines never cross businesses; a campaign day counts per D3; RLS refuses another woman's business.
 - vitest: the switcher, and a single business showing no switcher.
 
-**As built (9 Dec).**
+**In production since 10 Dec (PRs #216 and #217, migrations 20270128 and 20270129). As built (9 Dec).**
 - The table is `public.diary_businesses`, not `businesses`: that name is the mobile app's marketplace listings, in the same database.
 - `journal_days` stays her day, derived from the new `diary_business_days`, so every reader of her day (campaign, rewards, streak, reminders, impact, credit) is unchanged and D3 holds by construction.
 - Each business has its own profile (name, sector, city/state, time running, CNPJ), open days and pay goal (founder, 9 Dec: "os negócios precisam ter perfis separados"). The first one's profile is mirrored onto `entrepreneurs`, where credit, impact and the app read it.
@@ -169,7 +169,7 @@ Personal movements are discarded, never stored. Only what she confirms becomes a
 
 ## 1 · Business matching
 
-**Built (15 Dec 2026, migration 20270205, on dev).** Founder's answers: D8, the 31 options seeded in the migration; D9, only a business that joined sees the others; contact by a WhatsApp link to her own number (the EmpowerFI WhatsApp channel is discontinued, this is only a link); at most **5** contacts a day per woman. Two changes from the sketch below: the sector stays a label and its category slug is looked up on read (no `sector_slug` column), and a hide works both ways. The console's queue is a separate *Conexões reports* section on the Moderation page; keeping a report takes the business out of Conexões and removes its number, reversibly.
+**In production since 15 Dec 2026 (PR #222, migration 20270205; console PR #49).** Founder's answers: D8, the 31 options seeded in the migration; D9, only a business that joined sees the others; contact by a WhatsApp link to her own number (the EmpowerFI WhatsApp channel is discontinued, this is only a link); at most **5** contacts a day per woman. Two changes from the sketch below: the sector stays a label and its category slug is looked up on read (no `sector_slug` column), and a hide works both ways. The console's queue is a separate *Conexões reports* section on the Moderation page; keeping a report takes the business out of Conexões and removes its number, reversibly.
 
 **What she does.** In a new **Conexões** tab she picks, from a list, **what she offers** and **what she is looking for**. The diary then shows women whose offer meets her search, and the other way round. Each match shows the business name, the city and what fits, and never her full name or address. A *Conversar no WhatsApp* button appears **only if the other woman allowed it**.
 
