@@ -19,7 +19,7 @@ import { BusinessSwitcher } from "./business";
 import { useBusiness } from "./businessState";
 import {
   addDays, type AfterRecord, isoWeekday, longDay, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
-  type GoalAfter, type HistoryEntry, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
+  type GoalAfter, type HistoryEntry, WEEK_GOAL_PARKED, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
   type QuietReason, type SessionCounts, sessionsLabel, sessionsToDeliver, WEEKLY_TIP_PARKED,
 } from "./diary";
 
@@ -451,9 +451,12 @@ function TodayFor({ scope }: { scope: string }) {
   );
 }
 
+/** The week's goal news a record brought, unless the week's goal is parked. */
+const weekGoal = (r: AfterRecord) => (WEEK_GOAL_PARKED ? undefined : r.goal);
+
 /** Whether a record brought something worth a moment: a reward, or news of the week's goal. */
 function hasNews(r: AfterRecord) {
-  const g = r.goal;
+  const g = weekGoal(r);
   return Boolean(r.progress?.earned.length || (g && (g.ask || g.just_met || g.last_week)));
 }
 
@@ -936,7 +939,7 @@ function Recorded({ day, entries }: { day: string; entries: HistoryEntry[] }) {
 function Done({ result, today, onMore }: { result: AfterRecord; today: string; onMore: () => void }) {
   const s = result.summary;
   const p = result.progress;
-  const g = result.goal;
+  const g = weekGoal(result);
   const which = dayName(s.day, today);
   return (
     <div className="space-y-4" aria-live="polite">

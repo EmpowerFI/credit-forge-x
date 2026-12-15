@@ -20,6 +20,15 @@ import { brlToCents, GRAPH } from "./whatsapp.ts";
 import { formatBRL } from "./report.ts";
 
 /** Marks a completed Flow as the daily journal. */
+/**
+ * The week's goal ("meta da semana"), parked (founder decision, 15 Dec 2026):
+ * she is not asked for one after a record, META is not a command, an old goal
+ * button gets no answer and AJUDA does not mention it. The goals already set
+ * and the journal_goal_* functions stay; false brings everything back. Keep it
+ * in step with WEEK_GOAL_PARKED in src/app/diary/diary.ts.
+ */
+export const WEEK_GOAL_PARKED = true;
+
 export const JOURNAL_FORM = "diario";
 
 /** What a quick-reply button sends when she taps "Ontem não teve movimento" (reason unsaid). */

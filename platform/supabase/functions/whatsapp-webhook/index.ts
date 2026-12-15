@@ -35,7 +35,7 @@ import {
   addDays, afterRecordMessages, buttonReplies, type ButtonReply, confirmationText, type DaySummary, EMPTY_FORM_TEXT, earnedText, isAuthorise, isDecline,
   isJournalReply, isListText, isSharesText, type JournalLine, listText, type ListedLine, type ListedShare,
   GOAL_AMOUNT_AGAIN_TEXT, GOAL_SKIPPED_TEXT, goalAsk, goalButton, goalDaysChoice, goalMetText, goalProgressLine,
-  goalSalesAsk, goalSetText, isGoalText, type LastWeek, lastWeekText, type WeekFigures, type WeekGoal,
+  goalSalesAsk, goalSetText, isGoalText, type LastWeek, lastWeekText, type WeekFigures, type WeekGoal, WEEK_GOAL_PARKED,
   type Milestone, OPEN_FORM, parseJournalReply, type Progress, quietButton, type QuietReason, quietTextReason, refusedText,
   revokeNumber, sendFlowRequest, sentAtOf, SHARE_CONSENT_TEXT_VERSION, shareAnswerText, shareRevokedText,
   sharesText, spDate, voidedText, voidNumber, voidRefusedText, weekToRead,
@@ -207,10 +207,10 @@ async function afterRecorded(
   if (progError) console.error("no progress", messageId, progError.message);
   const p = progError ? null : progress as Progress;
 
-  // The week's goal: its progress, met just now, last week's result, or the question.
-  const { data: goalData, error: goalError } = await db.rpc("journal_goal_after_record", {
-    p_entrepreneur_id: entrepreneurId,
-  });
+  // The week's goal: its progress, met just now, last week's result, or the question (none while parked).
+  const { data: goalData, error: goalError } = WEEK_GOAL_PARKED
+    ? { data: null, error: null }
+    : await db.rpc("journal_goal_after_record", { p_entrepreneur_id: entrepreneurId });
   if (goalError) console.error("no goal", messageId, goalError.message);
   const g = goalError ? null : goalData as {
     goal: WeekGoal | null;
@@ -796,7 +796,7 @@ Deno.serve(async (req) => {
     // path, which would otherwise read "1500" as a day.
     if (conversation.state === "ACTIVE") {
       const { data: who } = await db.rpc("whatsapp_entrepreneur_for", { p_e164: phone });
-      if (who && isGoalText(message.text)) {
+      if (who && !WEEK_GOAL_PARKED && isGoalText(message.text)) {
         try {
           await goalNow(phone, String(who));
           outcomes.push({ message_id: message.messageId, status: "goal:shown" });
@@ -805,7 +805,7 @@ Deno.serve(async (req) => {
         }
         continue;
       }
-      const { data: awaiting } = who
+      const { data: awaiting } = who && !WEEK_GOAL_PARKED
         ? await db.rpc("journal_goal_awaiting_amount", { p_entrepreneur_id: who })
         : { data: false };
       if (who && awaiting && looksLikeFigures(message.text)) {
@@ -921,7 +921,10 @@ Deno.serve(async (req) => {
         const phone = canonicalPhone(button.from);
         const { data: who } = await db.rpc("whatsapp_entrepreneur_for", { p_e164: phone });
         if (!who) throw new Error("not enrolled");
-        outcomes.push({ message_id: button.messageId, status: await goalTapped(phone, String(who), goal) });
+        outcomes.push({
+          message_id: button.messageId,
+          status: WEEK_GOAL_PARKED ? "goal:parked" : await goalTapped(phone, String(who), goal),
+        });
       } catch (error) {
         outcomes.push({ message_id: button.messageId, status: "refused", detail: String(error) });
       }

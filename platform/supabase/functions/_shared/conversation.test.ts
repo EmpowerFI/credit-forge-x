@@ -2,6 +2,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import {
   advance, type Choice, type Conversation, FRESH, nextStep, parseCity, parseName, parseTenure, question, type Say,
 } from "./conversation.ts";
+import { WEEK_GOAL_PARKED } from "./journal.ts";
 
 const textOf = (s: Say) => (typeof s === "string" ? s : s.text);
 
@@ -106,6 +107,13 @@ Deno.test("AJUDA explains and repeats the question without moving", () => {
   assertEquals(turn.next, conv);
   assertEquals(turn.say.length, 2);
   assertEquals(turn.say[1], question(conv));
+});
+
+Deno.test("AJUDA does not offer META while the week's goal is parked", () => {
+  const { conv } = run(FRESH, ["oi", "sim", "sim", "Maria"]);
+  const help = textOf(advance(conv, "ajuda").say[0]);
+  assertEquals(help.includes("VER"), true);
+  assertEquals(help.includes("META"), !WEEK_GOAL_PARKED);
 });
 
 Deno.test("a consent that is not a yes is not a consent", () => {

@@ -16,6 +16,8 @@
 // find the right screen: "sair" stops everything, "ajuda" explains without
 // moving. Neither is ever treated as an answer.
 
+import { WEEK_GOAL_PARKED } from "./journal.ts";
+
 export type State = "NEW" | "CONSENT" | "PROFILE" | "ACTIVE" | "OPTED_OUT";
 
 /** Where inside PROFILE she is. Null outside it. */
@@ -147,7 +149,7 @@ const SAY = {
   } satisfies Choice,
   financeAgain: "Toque em Escolher e marque a opção mais parecida com o seu jeito hoje. 💜",
   done: "Pronto! 🎉 Já está tudo certo.\n\nTodo dia às 9h eu te lembro de registrar as vendas e os gastos do dia anterior. Leva um minuto.\n\nQuer começar agora? É só tocar no botão.",
-  help: "Eu sou o acompanhamento da EmpowerFI.\n\nVocê pode me contar o seu dia por escrito ou por áudio, por exemplo: «vendi 250 no Pix e gastei 80 de embalagem no dinheiro». Eu te mostro o que entendi antes de registrar.\n\nEscreva VER para conferir ou corrigir os registros de ontem e de hoje.\n\nEscreva META para ver ou combinar a sua meta da semana.\n\nEscreva AUTORIZAÇÕES para ver com quem você compartilha os seus números.\n\nEscreva AJUDA para ver isto de novo, ou SAIR para parar de receber mensagens.\n\nSe estiver no meio de uma pergunta, é só responder que a gente continua de onde parou.",
+  help: `Eu sou o acompanhamento da EmpowerFI.\n\nVocê pode me contar o seu dia por escrito ou por áudio, por exemplo: «vendi 250 no Pix e gastei 80 de embalagem no dinheiro». Eu te mostro o que entendi antes de registrar.\n\nEscreva VER para conferir ou corrigir os registros de ontem e de hoje.\n\n${WEEK_GOAL_PARKED ? "" : "Escreva META para ver ou combinar a sua meta da semana.\n\n"}Escreva AUTORIZAÇÕES para ver com quem você compartilha os seus números.\n\nEscreva AJUDA para ver isto de novo, ou SAIR para parar de receber mensagens.\n\nSe estiver no meio de uma pergunta, é só responder que a gente continua de onde parou.`,
   left: "Pronto, parei por aqui. Você não vai receber mais mensagens. Para voltar, é só escrever. 💜",
   alreadyActive: "Para registrar o dia, toque no botão, ou me conte por escrito ou por áudio o que vendeu e o que gastou. Se não teve movimento, escreva SEM MOVIMENTO. Para conferir ou corrigir os registros de ontem e de hoje, escreva VER. 💜",
 } as const;

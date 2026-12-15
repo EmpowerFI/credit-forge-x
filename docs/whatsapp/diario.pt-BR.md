@@ -134,6 +134,8 @@ A lógica é criar a rotina primeiro e só depois falar de dinheiro. Os perks da
 
 ### A meta da semana
 
+**Pausada (decisão da fundadora, 15/12/2026).** Ela não é mais perguntada sobre a meta, nem no app nem no WhatsApp. META deixou de ser comando, a AJUDA não fala mais dela e botões antigos de meta ficam sem resposta. O painel do patrocinador deixou de mostrar "Metas semanais cumpridas". As metas já combinadas e as funções `journal_goal_*` continuam no banco: para religar, basta pôr `WEEK_GOAL_PARKED` como `false` em `src/app/diary/diary.ts` e em `platform/supabase/functions/_shared/journal.ts` (e no console, em `src/lib/sponsorView.ts`). O texto abaixo descreve como ela funcionava.
+
 Decisão da fundadora, 26/10/2026, por sugestão da cofundadora pedagoga: uma meta por semana, de segunda a domingo, para manter o ritmo e a disciplina.
 
 - **Quando ela é perguntada:** no primeiro registro de cada semana, logo depois da confirmação. A mensagem lembra o que ela fez na semana anterior ("Na semana passada você registrou 5 dias e vendeu R$ 1.200,00"), para ela escolher um número dela e realista.

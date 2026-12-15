@@ -77,6 +77,16 @@ const biz = () => (selectedBusiness ? { p_business_id: selectedBusiness } : {});
  */
 export const WEEKLY_TIP_PARKED = true;
 
+/**
+ * The week's goal ("meta da semana"), parked (founder decision, 15 Dec 2026):
+ * she is no longer asked for one, and no progress line, congratulation or
+ * last-week note appears, in the app or on WhatsApp. A build-time constant, as
+ * WEEKLY_TIP_PARKED; the goals already set and the journal_goal_* functions
+ * stay as they are, so setting this to false brings everything back. Keep it
+ * in step with WEEK_GOAL_PARKED in platform/supabase/functions/_shared/journal.ts.
+ */
+export const WEEK_GOAL_PARKED = true;
+
 /** The consent wording's version, recorded with her enrolment. Change it whenever CONSENT changes. */
 export const CONSENT_TEXT_VERSION = WEEKLY_TIP_PARKED ? "web-2026-12e" : "web-2026-12d";
 
