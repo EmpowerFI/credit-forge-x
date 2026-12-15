@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ChartColumn, Loader2, PenLine, RefreshCw, Trophy } from "lucide-react";
+import { BookOpen, ChartColumn, Handshake, Loader2, PenLine, RefreshCw, Trophy } from "lucide-react";
 import { tr } from "../i18n";
 import { Button } from "@/components/ui/button";
 import { diaryClosed, useDiarySession } from "./db";
@@ -21,6 +21,7 @@ const History = lazy(() => import("./History"));
 const Statement = lazy(() => import("./Statement"));
 const Reports = lazy(() => import("./Reports"));
 const Journey = lazy(() => import("./Journey"));
+const Conexoes = lazy(() => import("./Conexoes"));
 const Profile = lazy(() => import("./Profile"));
 
 const waiting = (
@@ -59,6 +60,7 @@ export default function DiaryApp() {
             <Route path="extrato" element={<Statement />} />
             <Route path="relatorios" element={<Reports />} />
             <Route path="desafios" element={<Journey />} />
+            <Route path="conexoes" element={<Conexoes />} />
             <Route path="perfil" element={<Profile />} />
             <Route path="perfil/:section" element={<Profile />} />
             {/* A reminder notification still opens /lembretes. */}
@@ -186,6 +188,7 @@ function Layout({ name, userId }: { name: string; userId: string }) {
           {tab("/app/diario/historico", tr({ en: "History", pt: "Histórico" }), BookOpen, false, "tab-history")}
           {tab("/app/diario/relatorios", tr({ en: "Reports", pt: "Relatórios" }), ChartColumn)}
           {tab("/app/diario/desafios", tr({ en: "Challenges", pt: "Desafios" }), Trophy, false, "tab-challenges")}
+          {tab("/app/diario/conexoes", tr({ en: "Connections", pt: "Conexões" }), Handshake)}
         </div>
       </nav>
       {touring && <Tour steps={TOUR} onClose={endTour} />}

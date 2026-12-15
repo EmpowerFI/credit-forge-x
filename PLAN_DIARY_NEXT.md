@@ -169,6 +169,8 @@ Personal movements are discarded, never stored. Only what she confirms becomes a
 
 ## 1 · Business matching
 
+**Built (15 Dec 2026, migration 20270205, on dev).** Founder's answers: D8, the 31 options seeded in the migration; D9, only a business that joined sees the others; contact by a WhatsApp link to her own number (the EmpowerFI WhatsApp channel is discontinued, this is only a link); at most **5** contacts a day per woman. Two changes from the sketch below: the sector stays a label and its category slug is looked up on read (no `sector_slug` column), and a hide works both ways. The console's queue is a separate *Conexões reports* section on the Moderation page; keeping a report takes the business out of Conexões and removes its number, reversibly.
+
 **What she does.** In a new **Conexões** tab she picks, from a list, **what she offers** and **what she is looking for**. The diary then shows women whose offer meets her search, and the other way round. Each match shows the business name, the city and what fits, and never her full name or address. A *Conversar no WhatsApp* button appears **only if the other woman allowed it**.
 
 **The lists.** One catalogue, `match_options`, holds `slug`, `label_pt`, `label_en`, `kind` (offer/interest/both) and `sectors[]`. Each woman sees the options for her business's sector first, then the general ones. Examples:
@@ -233,5 +235,5 @@ Personal movements are discarded, never stored. Only what she confirms becomes a
 | D5 | Credit readiness with several businesses | the first business; the others diary-only | 3 |
 | D6 | PDF statements through the AI | yes, under the AI opt-in; PDF not kept | 2 |
 | D7 | Statement days in a paid campaign | count, inside the period, labelled and shown apart to the sponsor | 2 |
-| D8 | The first list of offers and interests | founder writes or approves about 30 | 1 |
-| D9 | Who sees Conexões profiles | only women who joined Conexões | 1 |
+| D8 | The first list of offers and interests | **decided:** the 31 in 20270205 | 1 |
+| D9 | Who sees Conexões profiles | **decided:** only women who joined Conexões | 1 |
