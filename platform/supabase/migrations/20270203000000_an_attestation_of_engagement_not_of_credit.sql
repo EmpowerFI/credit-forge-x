@@ -25,10 +25,11 @@
 -- ---------------------------------------------------------------------------
 
 /**
- * Whether an expense category is a fixed cost, a variable one, or neither:
- * the split her month report already shows (Reports.tsx KINDS), so the two
- * never disagree. Equipment is an investment, what she took home
- * is her pay, and "other" could be either: none of them is ranked.
+ * Whether an expense category is a fixed cost, a variable one, or neither.
+ * Equipment is an investment, what she took home is her pay, and "other"
+ * could be either: none of them is ranked. Marketing is variable by default;
+ * the attestation counts it as fixed only when she spends about the same on
+ * it month after month (private.marketing_is_steady).
  */
 create function private.expense_nature(p_category text)
 returns text
@@ -38,18 +39,35 @@ as $$
     when 'rent_utilities' then 'fixed'     -- aluguel, água, luz, internet
     when 'staff'          then 'fixed'     -- ajudante ou funcionário
     when 'debt'           then 'fixed'     -- parcela de empréstimo
-    when 'marketing'      then 'fixed'     -- divulgação
     when 'stock'          then 'variable'  -- mercadoria ou matéria-prima
     when 'packaging'      then 'variable'  -- embalagem
     when 'fees'           then 'variable'  -- taxa da maquininha
     when 'app_fees'       then 'variable'  -- taxa de app ou marketplace
     when 'transport'      then 'variable'  -- transporte e entrega
+    when 'marketing'      then 'variable'  -- divulgação, unless steady
   end
 $$;
 
 -- ---------------------------------------------------------------------------
 -- The attestation
 -- ---------------------------------------------------------------------------
+
+/**
+ * Her marketing is a fixed cost when, in each of the last three complete
+ * months, she spent on it within 10% of what she spent on average over the
+ * three. Fewer than three such months, or a month without any, and it stays
+ * variable. Founder decision, 15 Dec 2026.
+ */
+create function private.marketing_is_steady(p_months bigint[])
+returns boolean
+language sql immutable set search_path = ''
+as $$
+  select coalesce(array_length(p_months, 1), 0) = 3
+     and (select min(c) > 0
+             and max(c) <= 1.1 * avg(c)
+             and min(c) >= 0.9 * avg(c)
+            from unnest(p_months) c)
+$$;
 
 /** The days she keeps for the attestation to be issued, and to be complete. */
 create function private.attestation_days()
@@ -121,8 +139,20 @@ begin
          and e.occurred_on between v_since and v_today
        group by e.payment_method
     ),
+    -- What she spent on marketing in each of the last three complete months of her diary.
+    marketing as (
+      select mo.month, coalesce(sum(l.amount_cents) filter (where l.kind = 'expense' and l.category = 'marketing'), 0)::bigint as cents
+        from months mo left join lines l on l.month = mo.month
+       where (mo.month + interval '1 month')::date <= v_today
+       group by mo.month
+       order by mo.month desc
+       limit 3
+    ),
     spent as (
-      select private.expense_nature(l.category) as nature, l.category, sum(l.amount_cents) as cents
+      select case when l.category = 'marketing'
+                   and private.marketing_is_steady((select array_agg(m.cents) from marketing m))
+                  then 'fixed' else private.expense_nature(l.category) end as nature,
+             l.category, sum(l.amount_cents) as cents
         from lines l
        where l.kind = 'expense' and private.expense_nature(l.category) is not null
        group by l.category
@@ -302,6 +332,7 @@ end;
 $$;
 
 revoke execute on function private.expense_nature(text) from public, anon, authenticated;
+revoke execute on function private.marketing_is_steady(bigint[]) from public, anon, authenticated;
 revoke execute on function private.attestation_days() from public, anon, authenticated;
 revoke execute on function private.credit_offers_paused() from public, anon, authenticated;
 revoke execute on function public.diary_attestation(uuid) from public, anon;

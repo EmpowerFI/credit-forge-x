@@ -5,7 +5,8 @@
 -- sixty days, issued at sixty, complete at ninety; a statement's day before
 -- her diary began does not count. Her money is counted as her month is, and
 -- ranked: how her clients pay most often, her biggest fixed and variable
--- expenses. No credit offer may be proposed to a partner, at any number of days.
+-- expenses; marketing is variable unless she spends about the same on it in
+-- each of the last three complete months. No credit offer may be proposed to a partner, at any number of days.
 begin;
 set local role postgres;
 create extension if not exists pgtap with schema extensions;
@@ -15,7 +16,7 @@ select set_config(
   true
 );
 
-select plan(19);
+select plan(25);
 
 -- ------------------------------------------------------------------ fixtures
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000d0a01', 'a-iara@test.dev');
@@ -87,6 +88,32 @@ select is((select sum((m ->> 'sales_cents')::bigint)::bigint from jsonb_array_el
           11000::bigint, 'the months add her sales from her diary''s first day');
 select is((select sum((m ->> 'result_cents')::bigint)::bigint from jsonb_array_elements(public.diary_attestation() -> 'months') m),
           (11000 - 3000 - 800 - 2500 - 900 - 50000)::bigint, 'sales minus expenses; what she took home is not an expense');
+
+-- ------------------------------------------------------------------ marketing
+set local role postgres;
+select ok(not private.marketing_is_steady(array[2000, 2100]::bigint[]), 'two months are not enough to call marketing fixed');
+select ok(not private.marketing_is_steady(array[0, 0, 0]::bigint[]), 'nor three months without any');
+select ok(private.marketing_is_steady(array[2000, 2100, 1900]::bigint[]), 'within 10% of the average each month: fixed');
+
+-- The 25th of each of the last three complete months: always within her hundred days.
+create temp table mk on commit drop as
+select (date_trunc('month', (select today from t)) - make_interval(months => g))::date + 24 as day, g
+  from generate_series(1, 3) g;
+insert into journal_entries (entrepreneur_id, occurred_on, kind, amount_cents, payment_method, category, due_on, installments, message_id)
+select '00000000-0000-0000-0000-0000000d0e01', mk.day, 'expense', case mk.g when 1 then 2000 when 2 then 2100 else 1900 end,
+       'pix', 'marketing', null, 1, gen_random_uuid()::text from mk;
+set local role authenticated;
+select is(public.diary_attestation() -> 'biggest_fixed' ->> 'category', 'marketing',
+          'about the same on marketing every month: a fixed expense, and her biggest');
+
+set local role postgres;
+insert into journal_entries (entrepreneur_id, occurred_on, kind, amount_cents, payment_method, category, due_on, installments, message_id)
+select '00000000-0000-0000-0000-0000000d0e01', mk.day, 'expense', 1000, 'pix', 'marketing', null, 1, gen_random_uuid()::text
+  from mk where mk.g = 1;
+set local role authenticated;
+select is(public.diary_attestation() -> 'biggest_variable' ->> 'category', 'marketing',
+          'one month half again as much: marketing goes back to variable');
+select is(public.diary_attestation() -> 'biggest_fixed' ->> 'category', 'rent_utilities', 'and rent is her biggest fixed again');
 
 -- ------------------------------------------------------------------ no credit offer
 set local role postgres;
