@@ -201,7 +201,7 @@ export const FUNNEL: Record<FunnelKey, { label: string; hint: string }> = locali
   first_day: { label: { en: "Recorded a day", pt: "Registraram um dia" }, hint: { en: "In this period", pt: "Neste período" } },
   kept_7: { label: { en: "7+ days", pt: "7+ dias" }, hint: { en: "Days recorded in total", pt: "Dias registrados no total" } },
   kept_30: { label: { en: "30+ days", pt: "30+ dias" }, hint: { en: "Days recorded in total", pt: "Dias registrados no total" } },
-  kept_60: { label: { en: "60+ days", pt: "60+ dias" }, hint: { en: "Enough history for the credit passport", pt: "Histórico suficiente para o passaporte de crédito" } },
+  kept_60: { label: { en: "60+ days", pt: "60+ dias" }, hint: { en: "Engagement attestation issued", pt: "Atestado de engajamento emitido" } },
 });
 
 export const SEGMENT_TITLE = localized({

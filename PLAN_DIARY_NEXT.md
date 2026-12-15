@@ -36,6 +36,20 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 
 ---
 
+## 5 · Engagement attestation (60 and 90 days)
+
+**Founder's decision (14 Dec):** sixty days of diary attest that she kept it, not that she is ready for a loan. There is no financial model yet.
+
+**Built (15 Dec), on dev:**
+- Migration `20270203000000_an_attestation_of_engagement_not_of_credit.sql`: `diary_attestation(p_business_id)` returns her status (being built until 60 days, issued at 60, complete at 90), the days in her diary (a statement's days before it do not count), and the chosen business's money from her diary's first day: month by month sales, expenses and balance (counted as the month statement counts them), how her clients pay most often (by line), and her biggest fixed and variable expense. `private.expense_nature` follows the month report's split (`Reports.tsx` KINDS: marketing is fixed).
+- No credit offer goes to a partner, at any number of days: `private.credit_offers_paused()` returns true and `share_propose` refuses with `credit_offers_paused` (P0001, so the automatic proposal leaves the benefit waiting). `share_candidates` says `credit_paused`. To lift it, a migration makes the function return false.
+- The app: **Minha conta > Atestado de engajamento** (`src/app/diary/Attestation.tsx`), a passport page with the stamp, the days against 60 and 90, the months, and the three highlights. It says it is not a credit analysis.
+- pgTAP `diary_attestation.test.sql` (19).
+
+**Test script (dev):** open Perfil > Atestado de engajamento on an account under 60 days (being built, days left), and on one over 60 (issued, date of the sixtieth day). With two businesses, switch and check the money changes and the days do not.
+
+---
+
 ## 4 · The month as a spreadsheet (`.csv`)
 
 **What she gets.** On **Reports**, under a month she has recorded, a button *Baixar planilha (.csv)*. The file opens in Excel, Google Sheets and Numbers.
@@ -108,7 +122,7 @@ The diary reads the app's database (`VITE_DIARY_SUPABASE_URL`). Its schema lives
 
 ## 2 · A bank statement pre-fills the diary
 
-**Built (14 Dec), on dev, in PR #218 — goes to production only when the whole feature is done (founder, 14 Dec):**
+**In production since 14 Dec (PR #218, migrations 20270130, 20270131, 20270202, function `statement-pdf`):**
 - OFX and CSV read in the browser (`src/app/diary/statement.ts`); the CSV reader finds columns by name rather than one adapter per bank, and names Nubank (account and card bill), Inter and Mercado Pago by their header. Real files from each bank are still wanted to confirm it.
 - PDF through `statement-pdf` (D6): only with the AI on, after she agrees for that file; nothing is stored. Most banks export only PDF, so it stays, but the PDF never leaves her phone (founder, 14 Dec): its text is taken out there (`pdfText.ts`, pdf.js loaded on demand), only the lines with a date or an amount are kept, and her name, CPF/CNPJ, agency and account, e-mail, phone, CEP and long numbers are hidden (`maskStatement`) before the text is sent; the function hides the recognisable patterns again. She can see exactly what will be sent. A scanned PDF has no text and is refused.
 - `statement_imports`, `from_statement`, `business_record` with an import id (20270130). A statement fills any day of its period up to 400 days back, before her diary too (founder, 14 Dec, option B; 20270202): those days show in her history, reports and spreadsheet, but a statement day before her diary began (`private.diary_start`) counts for no reward, not for credit's sixty days, and not in the sponsor's or the console's figures. No description is stored at all.
@@ -201,7 +215,8 @@ Personal movements are discarded, never stored. Only what she confirms becomes a
 
 ## What touches the admin console (`empowerfi-dashboard`)
 
-- **2:** the sponsor view (`impact_live`) splits *written on the day* from *from a statement*. The RPC change is in this repo; the view is in the console.
+- **2:** nothing. The sponsor view does not split statement days from days written on the day (founder, 14 Dec): what counts is the days kept.
+- **5:** the passport page's share list says credit offers are paused (`share_candidates.credit_paused`); the sponsor view's 60+ days hint reads *Engagement attestation issued*.
 - **1:** reported Conexões profiles join the moderation queue. A ban also hides her from Conexões.
 - **3 (done):** each campaign's participant list counts the businesses each woman keeps. The analytics page reads the mobile app, not the diary, so it is unchanged.
 

@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Bell, ChevronRight, GraduationCap, Languages, Loader2, LogOut, ShieldCheck, Smartphone, Sparkles, Store, UserRound,
+  ArrowLeft, Bell, ChevronRight, GraduationCap, Languages, Loader2, LogOut, ShieldCheck, Smartphone, Sparkles, Stamp, Store, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -16,6 +16,7 @@ import { AiReadingSwitch, OpenDays } from "./BusinessWeek";
 import { BusinessSwitcher } from "./business";
 import { useBusiness } from "./businessState";
 import { BusinessList } from "./Businesses";
+import Attestation from "./Attestation";
 import DeleteAccount from "./DeleteAccount";
 import { YourData } from "./ImpactChoice";
 import { InstallSteps } from "./Install";
@@ -39,6 +40,7 @@ type Section = {
 /** Her account, one row per kind of setting, in the order she is likely to need them. */
 const ALL_SECTIONS: Section[] = [
   { slug: "dados", icon: UserRound, title: { en: "My details", pt: "Meus dados" }, hint: { en: "Name and e-mail", pt: "Nome e e-mail" } },
+  { slug: "atestado", icon: Stamp, title: { en: "Engagement attestation", pt: "Atestado de engajamento" }, hint: { en: "Your days of diary and your business's journey", pt: "Seus dias de diário e a jornada do negócio" } },
   { slug: "negocio", icon: Store, title: { en: "My businesses", pt: "Meus negócios" }, hint: { en: "Businesses, opening days and pay goal", pt: "Negócios, dias de funcionamento e meta" } },
   { slug: "lembretes", icon: Bell, title: { en: "Reminders", pt: "Lembretes" }, hint: { en: "Time and notifications", pt: "Horários e notificações" } },
   { slug: "instalar", icon: Smartphone, title: { en: "Install the app", pt: "Instalar aplicativo" }, hint: { en: "Add to the home screen", pt: "Adicionar à tela inicial" } },
@@ -130,6 +132,8 @@ function SectionBody({ slug, profile, email }: { slug: string; profile: DiaryPro
       return <Details profile={profile} email={email} />;
     case "negocio":
       return <Business profile={profile} />;
+    case "atestado":
+      return <Attestation name={profile.name} />;
     case "lembretes":
       return <ReminderSettings profile={profile} />;
     case "instalar":
