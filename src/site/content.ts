@@ -103,7 +103,7 @@ const en = {
       body: "Simple financial tools and sponsored opportunities for women entrepreneurs.",
       primary: "For Entrepreneurs",
       secondary: "Become a Sponsor",
-      shotAlt: "The EmpowerFI diary: the month's sales, expenses, salary and profit",
+      shotAlt: "The EmpowerFI diary: the month's sales, expenses, owner's pay and profit",
       shotNote: "The EmpowerFI diary · illustrative data",
     },
     tools: {
@@ -111,7 +111,7 @@ const en = {
       title: "Know your numbers.",
       accent: "Grow your business.",
       items: [
-        { maturity: "available", title: "Simple P&L tracker", body: "Sales, expenses and what is left, counting the salary she needs. Simple, not an accounting system." },
+        { maturity: "available", title: "Simple P&L tracker", body: "Sales, expenses and what is left, counting the owner's pay she needs. Simple, not an accounting system." },
         { maturity: "available", title: "Daily financial check-ins", body: "A one-minute daily record that builds the habit, with a short reading of her week." },
         { maturity: "development", title: "Business passport", body: "Verifiable monthly summaries she chooses to share." },
       ],
@@ -192,14 +192,14 @@ const en = {
       body: "Organize your finances, join opportunities and follow how your business evolves.",
       primary: "Join the waitlist",
     },
-    video: "A short film of the EmpowerFI diary: noting a sale, the month's profit after your salary, and the tip of the week.",
+    video: "A short film of the EmpowerFI diary: noting a sale, the month's profit after your owner's pay, and the tip of the week.",
     tools: {
       eyebrow: "What you can use today",
       title: "Your numbers,",
       accent: "in one minute a day.",
       items: [
         { maturity: "available", title: "Sales and expenses", body: "Note each sale and expense by voice or by typing, cash, Pix or card, paid now or in instalments." },
-        { maturity: "available", title: "Your month's profit", body: "Enter your monthly salary. You see what is left after expenses and after your salary." },
+        { maturity: "available", title: "Your month's profit", body: "Enter your monthly owner's pay. You see what is left after expenses and after it." },
         { maturity: "available", title: "Daily check-ins and reminders", body: "A reminder at the time you choose, and only on the days your business opens." },
         { maturity: "available", title: "Your week, read", body: "A short reading of your week, with one thing to try. Written by AI only if you agree." },
       ],
@@ -426,7 +426,7 @@ const pt: SiteContent = {
       body: "Ferramentas financeiras simples e oportunidades patrocinadas para mulheres que empreendem.",
       primary: "Sou empreendedora",
       secondary: "Quero patrocinar",
-      shotAlt: "O diário EmpowerFI: vendas, gastos, salário e lucro do mês",
+      shotAlt: "O diário EmpowerFI: vendas, gastos, pró-labore e lucro do mês",
       shotNote: "O diário EmpowerFI · dados ilustrativos",
     },
     tools: {
@@ -434,7 +434,7 @@ const pt: SiteContent = {
       title: "Conheça seus números.",
       accent: "Faça seu negócio crescer.",
       items: [
-        { maturity: "available", title: "Lucro do mês, simples", body: "Vendas, gastos e o que sobra, contando o salário que você precisa. Simples, não é contabilidade." },
+        { maturity: "available", title: "Lucro do mês, simples", body: "Vendas, gastos e o que sobra, contando o pró-labore que você precisa. Simples, não é contabilidade." },
         { maturity: "available", title: "Registro do dia", body: "Um minuto por dia para criar o hábito, com uma leitura curta da sua semana." },
         { maturity: "development", title: "Passaporte do negócio", body: "Resumos mensais comprováveis, que você escolhe compartilhar." },
       ],
@@ -515,14 +515,14 @@ const pt: SiteContent = {
       body: "Organize suas finanças, participe de oportunidades e acompanhe a evolução do seu negócio.",
       primary: "Entrar na lista de espera",
     },
-    video: "Um filme curto do diário EmpowerFI: anotar uma venda, o lucro do mês depois do seu salário e a dica da semana.",
+    video: "Um filme curto do diário EmpowerFI: anotar uma venda, o lucro do mês depois do seu pró-labore e a dica da semana.",
     tools: {
       eyebrow: "Para usar hoje",
       title: "Seus números,",
       accent: "em um minuto por dia.",
       items: [
         { maturity: "available", title: "Vendas e gastos", body: "Anote cada venda e cada gasto falando ou digitando: dinheiro, Pix ou cartão, à vista ou parcelado." },
-        { maturity: "available", title: "O lucro do seu mês", body: "Coloque o seu salário mensal. Você vê o que sobra depois dos gastos e do seu salário." },
+        { maturity: "available", title: "O lucro do seu mês", body: "Coloque o seu pró-labore mensal. Você vê o que sobra depois dos gastos e do seu pró-labore." },
         { maturity: "available", title: "Registro do dia e lembretes", body: "Um lembrete na hora que você escolher, só nos dias em que o seu negócio abre." },
         { maturity: "available", title: "A leitura da sua semana", body: "Uma leitura curta da semana, com uma ideia para testar. Escrita por IA só se você aceitar." },
       ],

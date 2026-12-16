@@ -20,7 +20,8 @@ import { pdfLines } from "./pdfText";
 // cut to the lines with a date or an amount and with what identifies her
 // hidden (maskStatement); only that text, with the AI on and once she agrees
 // for that file, goes to statement-pdf to be read, and nothing is kept (D6). Each movement is suggested as a sale or an
-// expense of the business on screen; she sets aside what was personal and
+// expense of the business on screen; she marks what was personal (an expense
+// then goes in as Gasto pessoal), leaves out what should not be recorded, and
 // confirms the rest. Only those lines are sent, one call per day, without the
 // bank's description.
 
@@ -110,7 +111,7 @@ export default function Statement() {
   const change = (id: string, patch: Partial<Suggestion>) =>
     setList((l) => l.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const setAll = (business: boolean) =>
-    setList((l) => l.map((s) => (s.outOfRange ? s : { ...s, business: business && !s.duplicate })));
+    setList((l) => l.map((s) => (s.outOfRange ? s : { ...s, use: business && !s.duplicate ? "business" : "skip" })));
 
   const days = confirmedDays(list);
   // Movements from before the business joined the diary fill her history but count for no reward or credit.
@@ -302,7 +303,7 @@ export default function Statement() {
 function Row({ s, onChange }: { s: Suggestion; onChange: (p: Partial<Suggestion>) => void }) {
   const off = s.outOfRange;
   return (
-    <li className={`space-y-2 py-3 ${s.business ? "" : "opacity-70"}`}>
+    <li className={`space-y-2 py-3 ${s.use === "skip" ? "opacity-70" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 break-words text-sm">{s.memo || "—"}</p>
         <Money cents={s.kind === "sale" ? s.amount_cents : -s.amount_cents} tone={s.kind === "sale" ? "sales" : "expense"} size="sm" />
@@ -313,21 +314,27 @@ function Row({ s, onChange }: { s: Suggestion; onChange: (p: Partial<Suggestion>
         </p>
       ) : (
         <>
-          <div role="radiogroup" aria-label={tr({ en: "Whose movement", pt: "De quem é o movimento" })} className="grid grid-cols-2 gap-2">
-            {[true, false].map((b) => (
-              <button key={String(b)} type="button" role="radio" aria-checked={s.business === b} onClick={() => onChange({ business: b })}
-                className={`min-h-10 rounded-lg border text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  s.business === b ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background"}`}>
-                {b ? tr({ en: "Business", pt: "Do negócio" }) : tr({ en: "Personal", pt: "Pessoal" })}
+          <div role="radiogroup" aria-label={tr({ en: "Whose movement", pt: "De quem é o movimento" })}
+            className={`grid gap-2 ${s.kind === "expense" ? "grid-cols-3" : "grid-cols-2"}`}>
+            {(s.kind === "expense" ? (["business", "personal", "skip"] as const) : (["business", "skip"] as const)).map((u) => (
+              <button key={u} type="button" role="radio" aria-checked={s.use === u} onClick={() => onChange({ use: u })}
+                className={`min-h-10 rounded-lg border px-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  s.use === u ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background"}`}>
+                {u === "business" ? tr({ en: "Business", pt: "Do negócio" })
+                  : u === "personal" ? tr({ en: "Personal", pt: "Pessoal" })
+                  : tr({ en: "Don't record", pt: "Não registrar" })}
               </button>
             ))}
           </div>
+          {s.use === "personal" && (
+            <p className="text-xs text-muted-foreground">{tr({ en: "Goes in as Personal spending.", pt: "Entra como Gasto pessoal." })}</p>
+          )}
           {s.duplicate && (
             <p className="text-xs text-muted-foreground">
               {tr({ en: "Already noted: a line with this amount is in the diary that day.", pt: "Já anotado: o diário já tem um lançamento com este valor nesse dia." })}
             </p>
           )}
-          {s.business && (
+          {s.use === "business" && (
             <div className="grid grid-cols-2 gap-2">
               <select className={selectClass} aria-label={tr({ en: "Sale or expense", pt: "Venda ou gasto" })} value={s.kind}
                 onChange={(e) => {
@@ -344,7 +351,7 @@ function Row({ s, onChange }: { s: Suggestion; onChange: (p: Partial<Suggestion>
               {s.kind === "expense" ? (
                 <select className={`${selectClass} col-span-2`} aria-label={tr({ en: "Category", pt: "Categoria" })} value={s.category ?? "other"}
                   onChange={(e) => onChange({ category: e.target.value as Category })}>
-                  {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  {CATEGORIES.filter((c) => c.id !== "withdrawal").map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
               ) : null}
             </div>

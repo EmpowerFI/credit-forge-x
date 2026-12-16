@@ -727,7 +727,7 @@ export const CATEGORIES: { id: Category; label: string }[] = localized([
   { id: "rent_utilities", label: { en: "Rent, water, power, internet", pt: "Aluguel, água, luz, internet" } },
   { id: "marketing", label: { en: "Advertising", pt: "Divulgação" } },
   { id: "staff", label: { en: "Helper or employee", pt: "Ajudante ou funcionário" } },
-  { id: "withdrawal", label: { en: "Taken home (her pay)", pt: "Retirada para casa" } },
+  { id: "withdrawal", label: { en: "Personal spending", pt: "Gasto pessoal" } },
   { id: "equipment", label: { en: "Equipment", pt: "Equipamento" } },
   { id: "debt", label: { en: "Loan instalment", pt: "Parcela de empréstimo" } },
   { id: "other", label: { en: "Other business expense", pt: "Outro gasto do negócio" } },
@@ -755,8 +755,10 @@ export function payShare(need: number | null | undefined, day: string, openDays:
  * what is left after all of them. Money counts on the day it moves: a sale or
  * a purchase paid later counts each instalment on its own due date, so the
  * day's figures come from the server ("money"), which knows the instalments
- * of earlier days too. Taking home ("Retirada para casa") comes out of her
- * pay, so it is reported apart, never added to the expenses.
+ * of earlier days too. Personal spending ("Gasto pessoal", category
+ * `withdrawal`, once "Retirada para casa") is business money she used for
+ * herself or the house: shown apart so she sees how much leaves the
+ * business, never added to its expenses.
  */
 export function dayMoney(
   day: { entries: { kind: "sale" | "expense"; category: string | null; amount_cents: number; due_on?: string | null; voided?: boolean }[]; money?: DayCash } | undefined,

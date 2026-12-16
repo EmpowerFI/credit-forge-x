@@ -50,9 +50,9 @@ const readings = (pt) => [{ week_start: "2026-10-26", source: "model", days_kept
 const inCampaign = { ...profile, campaign: { name: "Desafio 30 dias · Novembro", sponsor_name: "Café Aurora", is_default: false, until: "2026-11-30" } };
 const campaignReward = { campaign: "Desafio 30 dias · Novembro", reward_cents: 150, reward_currency: "USD", reward_brl_approx_cents: 750,
   until: "2026-11-30", open_days: 25, kept: 12, completed: false, paid_at: null };
-// Today with two items already saved, for the "saved at once" shot.
+// Today with items already saved, for the "saved at once" and "today in your business" shots.
 const withToday = [{ day: TODAY, no_activity: false, quiet_reason: null,
-  entries: [entry("t1", "sale", 4_500, "pix"), entry("t2", "expense", 3_800, "cash", "stock")] }, ...history];
+  entries: [entry("t1", "sale", 4_500, "pix"), entry("t2", "expense", 3_800, "cash", "stock"), entry("t3", "expense", 2_000, "pix", "withdrawal")] }, ...history];
 const pending = [
   { key: "1", kind: "sale", amount_cents: 4_500, payment_method: "pix" },
   { key: "2", kind: "sale", amount_cents: 12_000, payment_method: "credit_card", due_on: "2026-12-04", installments: 3 },
@@ -123,9 +123,12 @@ for (const [locale, lang] of [["pt-BR", "pt"], ["en-GB", "en"]]) {
   await strip(page, f("4-month"), "[data-tour=month]", "[data-tour=month]");
   // The tab bar is fixed to the screen: hide it for the shot.
   await page.addStyleTag({ content: "nav[aria-label='EmpowerFI Diário'] { display: none !important; }" });
-  await page.locator("section[aria-labelledby^='reading-']").evaluate((el) => el.scrollIntoView({ block: "start" }));
-  await page.waitForTimeout(200);
-  await strip(page, f("5-reading"), "section[aria-labelledby^='reading-']", "section[aria-labelledby^='reading-']");
+  // The weekly tip is parked (WEEKLY_TIP_PARKED): its card is gone, so its picture is kept as it was.
+  if (await page.locator("section[aria-labelledby^='reading-']").count()) {
+    await page.locator("section[aria-labelledby^='reading-']").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(200);
+    await strip(page, f("5-reading"), "section[aria-labelledby^='reading-']", "section[aria-labelledby^='reading-']");
+  }
   await page.locator("[data-tour=add] button").first().click();
   await page.locator("#line-amount").fill("45,00");
   await page.waitForTimeout(200);
@@ -138,6 +141,13 @@ for (const [locale, lang] of [["pt-BR", "pt"], ["en-GB", "en"]]) {
   await page.locator("main form button[type=submit]").click();
   await page.waitForTimeout(500);
   await strip(page, f("3-saved"), "section[aria-labelledby=saved-title]", "section[aria-labelledby=saved-title]");
+  await ctx.close();
+
+  ({ page, ctx } = await open(locale, "/app/diario", { today: true }));
+  await page.addStyleTag({ content: "nav[aria-label='EmpowerFI Diário'] { display: none !important; }" });
+  await page.locator("[data-tour=summary]").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(200);
+  await strip(page, f("3b-day"), "[data-tour=summary]", "[data-tour=summary] .grid");
   await ctx.close();
 
   ({ page, ctx } = await open(locale, "/app/diario/desafios", { campaign: true }));

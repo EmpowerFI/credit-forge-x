@@ -126,7 +126,7 @@ function span(s: MonthStatement): string {
  * what is left before she takes her pay, how close that is to her pay goal,
  * how her customers paid and what is still to come in.
  */
-function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) {
+export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) {
   const result = s.result_cents;
   const methods = PAYMENT_METHODS.filter((m) => (s.sales_by_method[m.id] ?? 0) > 0)
     .sort((a, b) => (s.sales_by_method[b.id] ?? 0) - (s.sales_by_method[a.id] ?? 0));
@@ -153,7 +153,7 @@ function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) 
       </div>
 
       <Card labelledBy="result-title" className="space-y-2">
-        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your pay", pt: "Resultado de caixa antes da retirada" })}</h2>
+        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your owner's pay", pt: "Resultado de caixa antes do seu pró-labore" })}</h2>
         <Money cents={result} size="xl" tone={result < 0 ? "alert" : "positive"} />
         {s.sales_cents > 0 || s.expenses_cents > 0 ? (
           <>
@@ -172,11 +172,17 @@ function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) 
         ) : (
           <p className="text-sm text-muted-foreground">{tr({ en: "No sales or expenses this month.", pt: "Nenhuma venda ou gasto neste mês." })}</p>
         )}
-        {s.taken_home_cents > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {tr({ en: `Taken home this month: ${brl(s.taken_home_cents)}`, pt: `Retirada para casa no mês: ${brl(s.taken_home_cents)}` })}
-          </p>
-        )}
+        <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm">
+          <span className="font-medium text-personal">{tr({ en: "Personal spending this month", pt: "Gasto pessoal no mês" })}</span>
+          <span className="text-right">
+            <b className="font-semibold tabular-nums text-personal">{brl(s.taken_home_cents)}</b>
+            {s.taken_home_cents > 0 && s.sales_cents > 0 && (
+              <span className="block text-xs text-muted-foreground">
+                {tr({ en: `${pct(s.taken_home_cents / s.sales_cents)} of your sales`, pt: `${pct(s.taken_home_cents / s.sales_cents)} das suas vendas` })}
+              </span>
+            )}
+          </span>
+        </p>
       </Card>
 
       <Card labelledBy="goal-title" className="space-y-2">
@@ -338,7 +344,7 @@ export function Statement({ s }: { s: MonthStatement }) {
             ))}
 
             <dl className="space-y-1 pt-2">
-              <Line total label={tr({ en: "Result before your pay", pt: "Resultado antes da retirada" })} cents={s.result_cents} />
+              <Line total label={tr({ en: "Result before your owner's pay", pt: "Resultado antes do seu pró-labore" })} cents={s.result_cents} />
             </dl>
           </div>
         </>
@@ -351,11 +357,11 @@ export function Statement({ s }: { s: MonthStatement }) {
         <div className="space-y-1 border-t border-border pt-3 text-sm text-muted-foreground">
           {s.taken_home_cents > 0 && (
             <>
-              <dl><Line plain label={tr({ en: "Taken home (not a cost)", pt: "Retirada para casa (não é gasto)" })} cents={s.taken_home_cents} /></dl>
+              <dl><Line tone="personal" label={tr({ en: "Personal spending", pt: "Gasto pessoal" })} cents={s.taken_home_cents} /></dl>
               <p className="pb-1 text-xs">
                 {tr({
-                  en: "Money you took from the business for yourself. It is not an expense of the business.",
-                  pt: "Dinheiro que você tirou do negócio para você. Não é um gasto do negócio.",
+                  en: "Business money used for you or the house. It is not counted in the business's expenses.",
+                  pt: "Dinheiro do negócio usado para você ou para a casa. Não entra nos gastos do negócio.",
                 })}
               </p>
             </>
@@ -387,8 +393,8 @@ function inShort(s: MonthStatement): ReactNode {
   const bad = (cents: number) => <b className="text-alert">{brl(cents)}</b>;
   return s.result_cents >= 0
     ? tr({
-      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your pay.</>,
-      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes da sua retirada.</>,
+      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your owner's pay.</>,
+      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes do seu pró-labore.</>,
     })
     : tr({
       en: <>You sold {sold} and spent {spent} on the business: the expenses were {bad(-s.result_cents)} more than the sales.</>,
@@ -444,9 +450,9 @@ function OnTermsBlock({ kind, t, complete }: { kind: "sale" | "expense"; t: OnTe
  * profit and red when it is a loss. A sub-row is indented and quieter; a total has a rule above it.
  */
 function Line({ label, cents, strong, sub, total, minus, plain, tone }: {
-  label: string; cents: number; strong?: boolean; sub?: boolean; total?: boolean; minus?: boolean; plain?: boolean; tone?: "sales" | "expense";
+  label: string; cents: number; strong?: boolean; sub?: boolean; total?: boolean; minus?: boolean; plain?: boolean; tone?: "sales" | "expense" | "personal";
 }) {
-  const color = tone === "sales" ? "text-sales" : tone === "expense" ? "text-expense" : "";
+  const color = tone === "sales" ? "text-sales" : tone === "expense" ? "text-expense" : tone === "personal" ? "text-personal" : "";
   if (total) {
     return (
       <div className="flex items-baseline justify-between gap-3 border-t border-border pt-1.5">

@@ -408,6 +408,10 @@ function TodayFor({ scope }: { scope: string }) {
             <p className="text-sm text-muted-foreground">{tr({ en: "Expenses", pt: "Gastos" })}</p>
             <Money cents={money.expenses} tone="expense" />
           </div>
+          <div className="col-span-2 flex items-baseline justify-between gap-3 border-t border-border pt-2">
+            <p className="text-sm font-medium text-personal">{tr({ en: "Personal spending", pt: "Gasto pessoal" })}</p>
+            <Money cents={money.takenHome} size="md" tone="personal" />
+          </div>
         </div>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           {recorded || quietKept ? <CircleCheck size={16} className="shrink-0 text-positive" aria-hidden="true" /> : null}
@@ -427,11 +431,6 @@ function TodayFor({ scope }: { scope: string }) {
                   ? tr({ en: "Waiting for today's record", pt: "Aguardando seu registro de hoje" })
                   : tr({ en: "Waiting for yesterday's record", pt: "Aguardando o registro de ontem" })}
         </p>
-        {money.takenHome > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {tr({ en: `Taken home: ${brl(money.takenHome)}`, pt: `Retirada para casa: ${brl(money.takenHome)}` })}
-          </p>
-        )}
         <div className="empty:hidden"><DayNotes day={keptDay} /></div>
         {recorded && (
           <details className="group border-t border-border pt-2">

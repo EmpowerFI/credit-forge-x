@@ -49,12 +49,12 @@ export function monthCsv(x: MonthExport): string {
   const summary: [string, string | number][] = [
     [tr({ en: "Sales received", pt: "Vendas recebidas" }), money(s.sales_cents)],
     [tr({ en: "Business expenses", pt: "Gastos do negócio" }), money(s.expenses_cents)],
-    [tr({ en: "Business result (before your salary)", pt: "Resultado do negócio (antes do seu salário)" }), money(s.result_cents)],
+    [tr({ en: "Business result (before your owner's pay)", pt: "Resultado do negócio (antes do seu pró-labore)" }), money(s.result_cents)],
   ];
-  if (s.salary_cents != null) summary.push([tr({ en: "Your monthly salary", pt: "Seu salário mensal" }), money(s.salary_cents)]);
-  if (s.profit_cents != null) summary.push([tr({ en: "Left after your salary", pt: "O que sobrou depois do seu salário" }), money(s.profit_cents)]);
+  if (s.salary_cents != null) summary.push([tr({ en: "Your monthly owner's pay", pt: "Seu pró-labore mensal" }), money(s.salary_cents)]);
+  if (s.profit_cents != null) summary.push([tr({ en: "Left after your owner's pay", pt: "O que sobrou depois do seu pró-labore" }), money(s.profit_cents)]);
   summary.push(
-    [tr({ en: "Taken home", pt: "Retirada para casa" }), money(s.taken_home_cents)],
+    [tr({ en: "Personal spending", pt: "Gasto pessoal" }), money(s.taken_home_cents)],
     [tr({ en: "Still to receive, in later months", pt: "A receber nos próximos meses" }), money(s.receivable_cents)],
     [tr({ en: "Still to pay, in later months", pt: "A pagar nos próximos meses" }), money(s.payable_cents)],
     [tr({ en: "Days recorded", pt: "Dias anotados" }), x.recorded],

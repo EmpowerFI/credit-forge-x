@@ -124,8 +124,8 @@ describe("suggestions", () => {
 
   it("sets aside a movement she already wrote, and pre-sets the rest", () => {
     const list = suggest(statement, history, "2026-11-01", "2026-12-14");
-    expect(list[0]).toMatchObject({ kind: "sale", duplicate: true, business: false });
-    expect(list[1]).toMatchObject({ kind: "expense", amount_cents: 4290, category: "stock", payment_method: "debit_card", business: true });
+    expect(list[0]).toMatchObject({ kind: "sale", duplicate: true, use: "skip" });
+    expect(list[1]).toMatchObject({ kind: "expense", amount_cents: 4290, category: "stock", payment_method: "debit_card", use: "business" });
   });
 
   it("does not count a voided line as written", () => {
@@ -140,15 +140,30 @@ describe("suggestions", () => {
 
   it("cannot record a day before her business joined", () => {
     const list = suggest(statement, [], "2026-12-03", "2026-12-14");
-    expect(list.map((s) => [s.outOfRange, s.business])).toEqual([[true, false], [false, true]]);
+    expect(list.map((s) => [s.outOfRange, s.use])).toEqual([[true, "skip"], [false, "business"]]);
   });
 
   it("sends only what she confirmed, grouped by day, with no description", () => {
     const list = suggest(statement, [], "2026-11-01", "2026-12-14");
-    list[0].business = false;
+    list[0].use = "skip";
     const days = confirmedDays(list);
     expect(days).toEqual([{ day: "2026-12-03", lines: [{ kind: "expense", amount_cents: 4290, payment_method: "debit_card", category: "stock" }] }]);
     expect(JSON.stringify(days)).not.toMatch(/ATACADAO|MARIA/);
+  });
+
+  it("records a personal expense as Gasto pessoal, and a personal income not at all", () => {
+    const list = suggest(statement, [], "2026-11-01", "2026-12-14");
+    list[0].use = "personal"; // the Pix she received
+    list[1].use = "personal"; // the purchase
+    expect(confirmedDays(list)).toEqual([
+      { day: "2026-12-03", lines: [{ kind: "expense", amount_cents: 4290, payment_method: "debit_card", category: "withdrawal" }] },
+    ]);
+  });
+
+  it("leaves out what she chose not to record", () => {
+    const list = suggest(statement, [], "2026-11-01", "2026-12-14");
+    list.forEach((s) => { s.use = "skip"; });
+    expect(confirmedDays(list)).toEqual([]);
   });
 });
 

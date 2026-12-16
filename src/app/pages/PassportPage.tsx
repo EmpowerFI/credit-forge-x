@@ -21,7 +21,7 @@ const LABEL: Record<string, { en: string; pt: string }> = {
   selling_days: { en: "Days with sales", pt: "Dias com venda" },
   receivable_cents: { en: "Receivable", pt: "A receber" },
   payable_cents: { en: "Payable", pt: "A pagar" },
-  withdrawals_cents: { en: "Withdrawals for the household", pt: "Retiradas para casa" },
+  withdrawals_cents: { en: "Personal spending", pt: "Gastos pessoais" },
   financing_cents: { en: "Debt instalments", pt: "Parcelas de dívida" },
 };
 const ORDER = Object.keys(LABEL);

@@ -32,8 +32,12 @@ export interface Suggestion {
   kind: "sale" | "expense";
   payment_method: PaymentMethod;
   category?: Category;
-  /** Hers to send: her business's. Personal movements stay on the phone. */
-  business: boolean;
+  /**
+   * What she makes of it: the business's (a sale or an expense), personal (an
+   * expense becomes Gasto pessoal, category withdrawal, so she sees what left
+   * the business; a personal income is not recorded), or not recorded at all.
+   */
+  use: "business" | "personal" | "skip";
   /** A line already in the diary on that day, for that amount and direction. */
   duplicate: boolean;
   /** Before her business joined the diary, or a day to come: cannot be recorded. */
@@ -416,7 +420,7 @@ export function suggest(statement: Statement, history: HistoryDay[], since: stri
         id: m.id, day: m.day, memo: m.memo, amount_cents: cents, kind,
         payment_method: m.method ?? guessMethod(m.memo, kind),
         category: kind === "expense" ? guessCategory(m.memo) : undefined,
-        business: !duplicate && !outOfRange,
+        use: duplicate || outOfRange ? "skip" as const : "business" as const,
         duplicate, outOfRange,
       };
     });
@@ -426,9 +430,10 @@ export function suggest(statement: Statement, history: HistoryDay[], since: stri
 export function confirmedDays(list: Suggestion[]): { day: string; lines: Line[] }[] {
   const byDay = new Map<string, Line[]>();
   for (const s of list) {
-    if (!s.business || s.outOfRange) continue;
+    if (s.outOfRange || s.use === "skip") continue;
+    if (s.use === "personal" && s.kind !== "expense") continue;
     const line: Line = { kind: s.kind, amount_cents: s.amount_cents, payment_method: s.payment_method };
-    if (s.kind === "expense") line.category = s.category ?? "other";
+    if (s.kind === "expense") line.category = s.use === "personal" ? "withdrawal" : s.category ?? "other";
     byDay.set(s.day, [...(byDay.get(s.day) ?? []), line]);
   }
   return [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([day, lines]) => ({ day, lines }));

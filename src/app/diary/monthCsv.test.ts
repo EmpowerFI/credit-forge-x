@@ -47,14 +47,14 @@ describe("monthCsv", () => {
     expect(r).toContain("Vendas recebidas;1234,56");
     expect(r).toContain("A receber nos próximos meses;50,00");
     expect(r).toContain("Dias anotados;3");
-    expect(r.some((x) => x.startsWith("Seu salário"))).toBe(false);
+    expect(r.some((x) => x.startsWith("Seu pró-labore"))).toBe(false);
   });
 
   it("adds her salary and what was left when she set one", () => {
     setCurrentLocale("pt");
     const r = rows(monthCsv({ ...ok, summary: { ...summary, salary_cents: 100000, profit_cents: 21456 } }));
-    expect(r).toContain("Seu salário mensal;1000,00");
-    expect(r).toContain("O que sobrou depois do seu salário;214,56");
+    expect(r).toContain("Seu pró-labore mensal;1000,00");
+    expect(r).toContain("O que sobrou depois do seu pró-labore;214,56");
   });
 
   it("quotes a field that holds the separator", () => {

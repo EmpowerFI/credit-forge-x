@@ -76,6 +76,7 @@
        blue, expenses orange. Both pass AA on cream and on white. */
     --sales: 213 75% 40%;
     --expense: 22 90% 38%;
+    --personal: 268 44% 42%;
   }
 
   /* The product surface (/app): the same brand, in a dark financial workspace.
@@ -128,6 +129,7 @@
     --info: 213 90% 68%;
     --sales: 213 90% 68%;
     --expense: 26 90% 62%;
+    --personal: 270 75% 78%;
 
     --shadow-card: 0 1px 0 hsl(222 32% 21%);
     --gold: 39 86% 62%;
@@ -331,7 +333,8 @@
   /* The diary is an app in her hand, not a page of the site: it keeps the
      softer corners of its own screens (founder's mock-ups, 04/11/2026). */
   /* The money colours follow the design review of December 2026: sales blue
-     #216B9B, expenses terracotta #A55A22, a positive result green #337B53,
+     #216B9B, expenses terracotta #A55A22, a positive result green #337B53;
+     personal spending purple #683C9A (16 Dec 2026, apart from the business),
      each above 4.5:1 on white and on the cream field. */
   :root:not(.dark) .diary {
     /* The brand's serif stays on titles (font-heading); forms, buttons and
@@ -340,6 +343,7 @@
     --radius: 0.75rem;
     --sales: 204 65% 37%;
     --expense: 26 66% 39%;
+    --personal: 268 44% 42%;
     --positive: 147 41% 34%;
   }
   :root:not(.dark) .diary .rounded-xl { border-radius: 0.875rem; }
