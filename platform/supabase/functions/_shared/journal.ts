@@ -78,7 +78,7 @@ export const CATEGORIES = [
   { id: "rent_utilities", title: "Aluguel, água, luz, internet" },
   { id: "marketing", title: "Divulgação" },
   { id: "staff", title: "Ajudante ou funcionário" },
-  { id: "withdrawal", title: "Gasto pessoal" },
+  { id: "withdrawal", title: "Retirada para casa" },
   { id: "equipment", title: "Equipamento" },
   { id: "debt", title: "Parcela de empréstimo" },
   { id: "other", title: "Outro gasto do negócio" },

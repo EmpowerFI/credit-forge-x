@@ -49,12 +49,21 @@ const ALL_STEPS: TourStep[] = [
     },
   },
   {
+    image: pic("3b-day"),
+    alt: { en: "The Today in your business card", pt: "O card Hoje no seu negócio" },
+    title: { en: "Business and personal", pt: "Negócio e pessoal" },
+    body: {
+      en: "Sales and business expenses. Below, your personal spending: business money that went to you or the house.",
+      pt: "Vendas e gastos do negócio. Embaixo, o seu gasto pessoal: dinheiro do negócio que foi para você ou para a casa.",
+    },
+  },
+  {
     image: pic("4-month"),
     alt: { en: "The Your month card", pt: "O card Seu mês" },
     title: { en: "Your month", pt: "Seu mês" },
     body: {
-      en: "What is left before you take your pay, and how close it is to your goal for the month.",
-      pt: "Quanto sobrou antes da sua retirada e o quanto já chegou perto da sua meta do mês.",
+      en: "What is left before your salary, and how close it is to your goal for the month.",
+      pt: "Quanto sobrou antes do seu salário e o quanto já chegou perto da sua meta do mês.",
     },
   },
   {

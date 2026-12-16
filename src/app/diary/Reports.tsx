@@ -153,7 +153,7 @@ export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: bool
       </div>
 
       <Card labelledBy="result-title" className="space-y-2">
-        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your pay", pt: "Resultado de caixa antes da retirada" })}</h2>
+        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your salary", pt: "Resultado de caixa antes do seu salário" })}</h2>
         <Money cents={result} size="xl" tone={result < 0 ? "alert" : "positive"} />
         {s.sales_cents > 0 || s.expenses_cents > 0 ? (
           <>
@@ -344,7 +344,7 @@ export function Statement({ s }: { s: MonthStatement }) {
             ))}
 
             <dl className="space-y-1 pt-2">
-              <Line total label={tr({ en: "Result before your pay", pt: "Resultado antes da retirada" })} cents={s.result_cents} />
+              <Line total label={tr({ en: "Result before your salary", pt: "Resultado antes do seu salário" })} cents={s.result_cents} />
             </dl>
           </div>
         </>
@@ -393,8 +393,8 @@ function inShort(s: MonthStatement): ReactNode {
   const bad = (cents: number) => <b className="text-alert">{brl(cents)}</b>;
   return s.result_cents >= 0
     ? tr({
-      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your pay.</>,
-      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes da sua retirada.</>,
+      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your salary.</>,
+      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes do seu salário.</>,
     })
     : tr({
       en: <>You sold {sold} and spent {spent} on the business: the expenses were {bad(-s.result_cents)} more than the sales.</>,

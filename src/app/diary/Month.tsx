@@ -131,7 +131,7 @@ export function MonthCard() {
   return (
     <Card tour="month" labelledBy="month-title" className="space-y-2">
       <CardTitle id="month-title" aside={<span className="capitalize">{monthName}</span>}>{tr({ en: "Your month", pt: "Seu mês" })}</CardTitle>
-      <p className="text-sm text-muted-foreground">{tr({ en: "Available before you take your pay", pt: "Disponível antes da sua retirada" })}</p>
+      <p className="text-sm text-muted-foreground">{tr({ en: "Available before your salary", pt: "Disponível antes do seu salário" })}</p>
       <Money cents={result} size="xl" tone={result < 0 ? "alert" : "positive"} />
       {result < 0 && (
         <p className="text-sm text-alert">{tr({ en: "The expenses are above the sales this month.", pt: "Os gastos passaram as vendas neste mês." })}</p>
