@@ -126,7 +126,7 @@ function span(s: MonthStatement): string {
  * what is left before she takes her pay, how close that is to her pay goal,
  * how her customers paid and what is still to come in.
  */
-function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) {
+export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) {
   const result = s.result_cents;
   const methods = PAYMENT_METHODS.filter((m) => (s.sales_by_method[m.id] ?? 0) > 0)
     .sort((a, b) => (s.sales_by_method[b.id] ?? 0) - (s.sales_by_method[a.id] ?? 0));
@@ -172,11 +172,17 @@ function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) 
         ) : (
           <p className="text-sm text-muted-foreground">{tr({ en: "No sales or expenses this month.", pt: "Nenhuma venda ou gasto neste mês." })}</p>
         )}
-        {s.taken_home_cents > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {tr({ en: `Taken home this month: ${brl(s.taken_home_cents)}`, pt: `Retirada para casa no mês: ${brl(s.taken_home_cents)}` })}
-          </p>
-        )}
+        <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm">
+          <span className="text-muted-foreground">{tr({ en: "Personal spending this month", pt: "Gasto pessoal no mês" })}</span>
+          <span className="text-right">
+            <b className="font-semibold tabular-nums">{brl(s.taken_home_cents)}</b>
+            {s.taken_home_cents > 0 && s.sales_cents > 0 && (
+              <span className="block text-xs text-muted-foreground">
+                {tr({ en: `${pct(s.taken_home_cents / s.sales_cents)} of your sales`, pt: `${pct(s.taken_home_cents / s.sales_cents)} das suas vendas` })}
+              </span>
+            )}
+          </span>
+        </p>
       </Card>
 
       <Card labelledBy="goal-title" className="space-y-2">
@@ -351,11 +357,11 @@ export function Statement({ s }: { s: MonthStatement }) {
         <div className="space-y-1 border-t border-border pt-3 text-sm text-muted-foreground">
           {s.taken_home_cents > 0 && (
             <>
-              <dl><Line plain label={tr({ en: "Taken home (not a cost)", pt: "Retirada para casa (não é gasto)" })} cents={s.taken_home_cents} /></dl>
+              <dl><Line plain label={tr({ en: "Personal spending", pt: "Gasto pessoal" })} cents={s.taken_home_cents} /></dl>
               <p className="pb-1 text-xs">
                 {tr({
-                  en: "Money you took from the business for yourself. It is not an expense of the business.",
-                  pt: "Dinheiro que você tirou do negócio para você. Não é um gasto do negócio.",
+                  en: "Business money used for you or the house. It is not counted in the business's expenses.",
+                  pt: "Dinheiro do negócio usado para você ou para a casa. Não entra nos gastos do negócio.",
                 })}
               </p>
             </>

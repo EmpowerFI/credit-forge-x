@@ -54,7 +54,7 @@ export function monthCsv(x: MonthExport): string {
   if (s.salary_cents != null) summary.push([tr({ en: "Your monthly salary", pt: "Seu salário mensal" }), money(s.salary_cents)]);
   if (s.profit_cents != null) summary.push([tr({ en: "Left after your salary", pt: "O que sobrou depois do seu salário" }), money(s.profit_cents)]);
   summary.push(
-    [tr({ en: "Taken home", pt: "Retirada para casa" }), money(s.taken_home_cents)],
+    [tr({ en: "Personal spending", pt: "Gasto pessoal" }), money(s.taken_home_cents)],
     [tr({ en: "Still to receive, in later months", pt: "A receber nos próximos meses" }), money(s.receivable_cents)],
     [tr({ en: "Still to pay, in later months", pt: "A pagar nos próximos meses" }), money(s.payable_cents)],
     [tr({ en: "Days recorded", pt: "Dias anotados" }), x.recorded],

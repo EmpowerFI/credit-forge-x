@@ -380,7 +380,7 @@ export const INTERPRET_TOOL = {
 
 const SYSTEM = [
   "Você lê o que uma empreendedora brasileira disse ou escreveu sobre um dia do negócio dela e separa em lançamentos.",
-  "Venda: dinheiro que entrou por algo que ela vendeu. Gasto: dinheiro que saiu para o negócio, ou retirada para casa.",
+  "Venda: dinheiro que entrou por algo que ela vendeu. Gasto: dinheiro que saiu para o negócio, ou gasto pessoal (withdrawal: dinheiro do negócio usado para ela ou para a casa, também chamado de retirada).",
   `Formas de pagamento: ${PAYMENT_METHODS.map((m) => `${m.id} (${m.title})`).join(", ")}.`,
   `Categorias de gasto: ${CATEGORIES.map((c) => `${c.id} (${c.title})`).join(", ")}.`,
   "Regras:",
