@@ -212,7 +212,7 @@ export default function History() {
                         ))}
                       </ul>
                       {money.takenHome > 0 && (
-                        <p className="text-sm text-muted-foreground">{tr({ en: `Personal spending: ${brl(money.takenHome)}`, pt: `Gasto pessoal: ${brl(money.takenHome)}` })}</p>
+                        <p className="text-sm font-medium text-personal">{tr({ en: `Personal spending: ${brl(money.takenHome)}`, pt: `Gasto pessoal: ${brl(money.takenHome)}` })}</p>
                       )}
                       <DayNotes day={d} />
                     </div>

@@ -303,7 +303,7 @@ export const aboutPt: AboutContent = {
         title: "Diário financeiro",
         status: "Disponível",
         live: true,
-        desc: "Vendas, gastos e o lucro do mês, contando o salário que ela precisa. Um minuto por dia, com lembretes e uma leitura curta da semana.",
+        desc: "Vendas, gastos e o lucro do mês, contando o pró-labore que ela precisa. Um minuto por dia, com lembretes e uma leitura curta da semana.",
       },
       {
         icon: Sparkles,
@@ -709,7 +709,7 @@ export const aboutEn: AboutContent = {
         title: "Financial diary",
         status: "Available",
         live: true,
-        desc: "Sales, expenses and the month's profit, counting the salary she needs. One minute a day, with reminders and a short reading of her week.",
+        desc: "Sales, expenses and the month's profit, counting the owner's pay she needs. One minute a day, with reminders and a short reading of her week.",
       },
       {
         icon: Sparkles,

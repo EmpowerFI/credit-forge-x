@@ -30,9 +30,9 @@ export function CardTitle({ id, children, aside }: { id?: string; children: Reac
 
 /** An amount in reais, in the sans with tabular figures. A negative one keeps its minus sign. */
 export function Money({ cents, tone, size = "lg", signed = false, className = "" }: {
-  cents: number; tone?: "sales" | "expense" | "positive" | "alert"; size?: "sm" | "md" | "lg" | "xl"; signed?: boolean; className?: string;
+  cents: number; tone?: "sales" | "expense" | "personal" | "positive" | "alert"; size?: "sm" | "md" | "lg" | "xl"; signed?: boolean; className?: string;
 }) {
-  const color = tone ? { sales: "text-sales", expense: "text-expense", positive: "text-positive", alert: "text-alert" }[tone] : "";
+  const color = tone ? { sales: "text-sales", expense: "text-expense", personal: "text-personal", positive: "text-positive", alert: "text-alert" }[tone] : "";
   const sizes = { sm: "text-sm", md: "text-lg", lg: "text-2xl", xl: "text-[1.75rem] leading-tight" };
   const text = cents < 0 ? `−${brl(-cents)}` : signed && cents > 0 ? `+ ${brl(cents)}` : brl(cents);
   return <span className={`whitespace-nowrap font-ui font-semibold tabular-nums ${sizes[size]} ${color} ${className}`}>{text}</span>;

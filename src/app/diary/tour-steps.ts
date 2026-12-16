@@ -62,8 +62,8 @@ const ALL_STEPS: TourStep[] = [
     alt: { en: "The Your month card", pt: "O card Seu mês" },
     title: { en: "Your month", pt: "Seu mês" },
     body: {
-      en: "What is left before your salary, and how close it is to your goal for the month.",
-      pt: "Quanto sobrou antes do seu salário e o quanto já chegou perto da sua meta do mês.",
+      en: "What is left before your owner's pay, and how close it is to your goal for the month.",
+      pt: "Quanto sobrou antes do seu pró-labore e o quanto já chegou perto da sua meta do mês.",
     },
   },
   {

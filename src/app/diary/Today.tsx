@@ -409,8 +409,8 @@ function TodayFor({ scope }: { scope: string }) {
             <Money cents={money.expenses} tone="expense" />
           </div>
           <div className="col-span-2 flex items-baseline justify-between gap-3 border-t border-border pt-2">
-            <p className="text-sm text-muted-foreground">{tr({ en: "Personal spending", pt: "Gasto pessoal" })}</p>
-            <Money cents={money.takenHome} size="md" />
+            <p className="text-sm font-medium text-personal">{tr({ en: "Personal spending", pt: "Gasto pessoal" })}</p>
+            <Money cents={money.takenHome} size="md" tone="personal" />
           </div>
         </div>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">

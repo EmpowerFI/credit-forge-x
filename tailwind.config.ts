@@ -65,6 +65,7 @@ export default {
         info: "hsl(var(--info))",
         sales: "hsl(var(--sales))",
         expense: "hsl(var(--expense))",
+        personal: "hsl(var(--personal))",
         sidebar: "hsl(var(--sidebar, var(--card)))",
       },
       borderRadius: {

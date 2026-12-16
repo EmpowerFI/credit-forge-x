@@ -153,7 +153,7 @@ export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: bool
       </div>
 
       <Card labelledBy="result-title" className="space-y-2">
-        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your salary", pt: "Resultado de caixa antes do seu salário" })}</h2>
+        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your owner's pay", pt: "Resultado de caixa antes do seu pró-labore" })}</h2>
         <Money cents={result} size="xl" tone={result < 0 ? "alert" : "positive"} />
         {s.sales_cents > 0 || s.expenses_cents > 0 ? (
           <>
@@ -173,9 +173,9 @@ export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: bool
           <p className="text-sm text-muted-foreground">{tr({ en: "No sales or expenses this month.", pt: "Nenhuma venda ou gasto neste mês." })}</p>
         )}
         <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm">
-          <span className="text-muted-foreground">{tr({ en: "Personal spending this month", pt: "Gasto pessoal no mês" })}</span>
+          <span className="font-medium text-personal">{tr({ en: "Personal spending this month", pt: "Gasto pessoal no mês" })}</span>
           <span className="text-right">
-            <b className="font-semibold tabular-nums">{brl(s.taken_home_cents)}</b>
+            <b className="font-semibold tabular-nums text-personal">{brl(s.taken_home_cents)}</b>
             {s.taken_home_cents > 0 && s.sales_cents > 0 && (
               <span className="block text-xs text-muted-foreground">
                 {tr({ en: `${pct(s.taken_home_cents / s.sales_cents)} of your sales`, pt: `${pct(s.taken_home_cents / s.sales_cents)} das suas vendas` })}
@@ -344,7 +344,7 @@ export function Statement({ s }: { s: MonthStatement }) {
             ))}
 
             <dl className="space-y-1 pt-2">
-              <Line total label={tr({ en: "Result before your salary", pt: "Resultado antes do seu salário" })} cents={s.result_cents} />
+              <Line total label={tr({ en: "Result before your owner's pay", pt: "Resultado antes do seu pró-labore" })} cents={s.result_cents} />
             </dl>
           </div>
         </>
@@ -357,7 +357,7 @@ export function Statement({ s }: { s: MonthStatement }) {
         <div className="space-y-1 border-t border-border pt-3 text-sm text-muted-foreground">
           {s.taken_home_cents > 0 && (
             <>
-              <dl><Line plain label={tr({ en: "Personal spending", pt: "Gasto pessoal" })} cents={s.taken_home_cents} /></dl>
+              <dl><Line tone="personal" label={tr({ en: "Personal spending", pt: "Gasto pessoal" })} cents={s.taken_home_cents} /></dl>
               <p className="pb-1 text-xs">
                 {tr({
                   en: "Business money used for you or the house. It is not counted in the business's expenses.",
@@ -393,8 +393,8 @@ function inShort(s: MonthStatement): ReactNode {
   const bad = (cents: number) => <b className="text-alert">{brl(cents)}</b>;
   return s.result_cents >= 0
     ? tr({
-      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your salary.</>,
-      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes do seu salário.</>,
+      en: <>You sold {sold} and spent {spent} on the business: {good(s.result_cents)} was left before your owner's pay.</>,
+      pt: <>Você vendeu {sold} e gastou {spent} no negócio: sobraram {good(s.result_cents)} antes do seu pró-labore.</>,
     })
     : tr({
       en: <>You sold {sold} and spent {spent} on the business: the expenses were {bad(-s.result_cents)} more than the sales.</>,
@@ -450,9 +450,9 @@ function OnTermsBlock({ kind, t, complete }: { kind: "sale" | "expense"; t: OnTe
  * profit and red when it is a loss. A sub-row is indented and quieter; a total has a rule above it.
  */
 function Line({ label, cents, strong, sub, total, minus, plain, tone }: {
-  label: string; cents: number; strong?: boolean; sub?: boolean; total?: boolean; minus?: boolean; plain?: boolean; tone?: "sales" | "expense";
+  label: string; cents: number; strong?: boolean; sub?: boolean; total?: boolean; minus?: boolean; plain?: boolean; tone?: "sales" | "expense" | "personal";
 }) {
-  const color = tone === "sales" ? "text-sales" : tone === "expense" ? "text-expense" : "";
+  const color = tone === "sales" ? "text-sales" : tone === "expense" ? "text-expense" : tone === "personal" ? "text-personal" : "";
   if (total) {
     return (
       <div className="flex items-baseline justify-between gap-3 border-t border-border pt-1.5">
