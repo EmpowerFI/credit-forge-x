@@ -11,6 +11,7 @@ import { BusinessSwitcher } from "./business";
 import { useBusiness } from "./businessState";
 import { type Activity, cnpjValid, CnpjNotFound, formatCnae, formatCnpj, lookupCnpj, onlyDigits } from "./cnpj";
 import { brl, diary, diaryErrorText, type DiaryMei, type MeiFiscalInput } from "./diary";
+import MeiDas from "./MeiDas";
 import MeiReports from "./MeiReports";
 import MeiTutorial from "./MeiTutorial";
 import { Bar, Card, CardTitle } from "./ui";
@@ -76,6 +77,7 @@ export default function MeiSection() {
           )}
           <FiscalForm key={`${current.id}-${mei.data.fiscal?.updated_at ?? "new"}`} businessId={current.id} m={mei.data} />
           {mei.data.fiscal?.is_mei === true && <MeiTutorial />}
+          {mei.data.fiscal?.is_mei === true && <MeiDas />}
           {mei.data.fiscal?.is_mei === true && <MeiReports m={mei.data} />}
         </>
       ) : null}

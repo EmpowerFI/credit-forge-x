@@ -19,6 +19,7 @@ const fiscal = {
 
 function show(node: React.ReactNode, m: DiaryMei) {
   vi.spyOn(diary, "mei").mockResolvedValue(m);
+  vi.spyOn(diary, "meiDas").mockRejectedValue(new Error("not in this test"));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>

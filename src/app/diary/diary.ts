@@ -494,6 +494,35 @@ export interface DasnDraft {
   saved: MeiReport | null;
 }
 
+/** The DAS of a year, as the table by year gives it (20270210). estimated: the year is not filled in yet. */
+export interface MeiDasValue {
+  year: number;
+  from_year: number;
+  estimated: boolean;
+  inss_cents: number;
+  icms_cents: number;
+  iss_cents: number;
+  extra_cents: number;
+  total_cents: number | null;
+}
+
+/** Meu MEI's DAS card (20270210): the next DAS, last month's if overdue, the DASN and her notices. */
+export interface MeiDas {
+  business_id: string;
+  cnpj: string;
+  today: string;
+  activities: MeiActivity[];
+  pgmei_url: string;
+  dasn_url: string;
+  next: {
+    year: number; month: number; due_on: string; value: MeiDasValue | null; paid_on: string | null;
+    reserved_cents: number; weeks_left: number; per_week_cents: number;
+  };
+  overdue: { year: number; month: number; due_on: string } | null;
+  dasn: { year: number; deadline: string; sent_on: string | null } | null;
+  alerts: { enabled: boolean; has_device: boolean };
+}
+
 /**
  * Her Atestado de engajamento (20270203): building until sixty days of diary,
  * issued at sixty, complete at ninety. An attestation that she kept her diary,
@@ -659,6 +688,15 @@ export const diary = {
     call<MeiReport>("diary_dasn_save", { p_business_id: businessId, p_year: year, p }),
   meiReports: () => call<MeiReport[]>("diary_mei_reports", biz()),
   meiReport: (id: string) => call<MeiReport>("diary_mei_report", { p_id: id }),
+  /** The DAS and DASN calendar and the DAS reserve (20270210). The reserve is Premium; the rest is free. */
+  meiDas: () => call<MeiDas>("diary_mei_das", biz()),
+  meiDasPaid: (businessId: string, year: number, month: number, paid: boolean) =>
+    call<MeiDas>("diary_mei_das_paid", { p_business_id: businessId, p_year: year, p_month: month, p_paid: paid }),
+  meiDasReserve: (businessId: string, year: number, month: number, addCents: number) =>
+    call<MeiDas>("diary_mei_das_reserve", { p_business_id: businessId, p_year: year, p_month: month, p_add_cents: addCents }),
+  meiDasnSent: (businessId: string, year: number, sent: boolean) =>
+    call<MeiDas>("diary_mei_dasn_sent", { p_business_id: businessId, p_year: year, p_sent: sent }),
+  setMeiAlerts: (on: boolean) => call<null>("diary_mei_alerts_set", { p_enabled: on }),
   monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period, ...biz() }),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents, ...biz() }),
   setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days, ...biz() }),
@@ -1021,6 +1059,8 @@ export function diaryErrorText(error: unknown): string {
     ["mei_period_before_opening", { en: "The CNPJ did not exist yet then.", pt: "O CNPJ ainda não existia nessa época." }],
     ["dasn_employee_required", { en: "Say whether you had an employee.", pt: "Diga se você teve empregado." }],
     ["mei_report_not_found", { en: "This report was not found.", pt: "Não encontramos este relatório." }],
+    ["mei_reserve_below_zero", { en: "That is more than you have set aside.", pt: "Isso é mais do que você já separou." }],
+    ["mei_reserve_amount_invalid", { en: "Type an amount, like 20,00.", pt: "Digite um valor, como 20,00." }],
     ["mei_year_before_opening", { en: "The business did not exist yet that year.", pt: "O negócio ainda não existia nesse ano." }],
     ["premium_trial_closed", { en: "The free trial is not open right now.", pt: "O período grátis não está aberto agora." }],
     [/on the day or the day after/, { en: "You can record today or yesterday only.", pt: "Só dá para registrar hoje ou ontem." }],
