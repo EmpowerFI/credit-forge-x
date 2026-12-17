@@ -176,18 +176,18 @@ Tamanho: P = até 1 semana, M = 1 a 2 semanas, G = 2 a 3 semanas. Toda fase term
 
 ---
 
-## 6 · Decisões para a fundadora
+## 6 · Decisões da fundadora (tomadas em 17/12/2026)
 
-| | Decisão | Recomendação | Bloqueia |
-|---|---|---|---|
-| D1 | O trial pede autorização Pix já no início? | **Não.** Ela autoriza no fim, com avisos a partir do 23º dia | 1 |
-| D2 | Quem tem direito ao trial | 1 vez por empreendedora, em qualquer momento | 1 |
-| D3 | Mudança de preço | Vale para novas assinaturas; quem já assina recebe aviso de 30 dias | 1, 2 |
-| D4 | Plano anual no lançamento | **Sim**, R$ 199: uma única cobrança | 1, 2 |
-| D5 | PSP da assinatura (Pix A) | Escolher pelos critérios da §3. Pedir propostas a 2 ou 3 PSPs, entre eles Asaas e Iugu | 2 |
-| D6 | O que é grátis e o que é Premium | Como no documento: calendário e alerta de limite grátis; relatório, DASN, reserva, DAS, automações e IA no Premium | 3 |
-| D7 | O que acontece quando o Premium acaba | Tudo continua dela para leitura; só as automações param | 1 |
-| D8 | Premium como recompensa de campanha | Sim, como cortesia de 30 dias; conversão medida por coorte | 1 |
+| | Decisão | Escolha |
+|---|---|---|
+| D1 | O trial pede autorização Pix no início? | **Não.** Ela usa sem dar dado de pagamento; avisos a partir do 23º dia; sem autorização, o Premium para no 31º dia |
+| D2 | Quem tem direito ao trial | **1 vez por empreendedora**, quando ela tocar em "Experimentar Premium". Cortesias não gastam o trial |
+| D3 | Mudança de preço | Baixa: vale para todas na próxima cobrança. Sobe: novas assinaturas na hora; quem já assina recebe aviso de 30 dias e pode cancelar sem custo; se passar do limite autorizado no Pix, reautoriza |
+| D4 | Planos no lançamento | **Mensal R$ 19,90 e anual R$ 199**, ambos editáveis no console. Desistência em 7 dias com reembolso integral; depois disso o anual segue até o fim, sem reembolso proporcional |
+| D5 | PSP da assinatura (Pix A) | **Cotar Asaas e Iugu** (tarifa por cobrança, NFS-e automática, sandbox com Pix Automático, prazo de repasse). Código com adaptador para trocar de PSP. Trava só a fase 2 |
+| D6 | Grátis × Premium | Grátis: tudo que existe hoje, dados do negócio, calendário MEI, **alerta de limite**. Premium: RMRB em PDF, DASN, reserva DAS, projeções, exportação; depois Serpro, Pix do negócio, automações, IA |
+| D7 | Quando o Premium acaba | Tudo continua dela para leitura (PDFs gerados baixáveis, números congelados no último mês); não gera nada novo; reassinar reativa na hora. **Carência de 7 dias** quando o Pix falha |
+| D8 | Premium como recompensa de campanha | **Sim**, cortesia de 30 dias automática por marco, configurada no console; não gasta o trial; conversão medida por coorte. Fora do vault: não é dinheiro, regras do contrato inteligente inalteradas |
 
 ---
 
