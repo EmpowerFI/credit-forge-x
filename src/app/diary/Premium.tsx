@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, FileText, Gift, Loader2, PiggyBank, Sparkles, TrendingUp, Download } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, FileText, Gift, Loader2, PiggyBank, Sparkles, TrendingUp, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { brl, diary, diaryErrorText, type DiaryPremium, PREMIUM_KEY } from "./diary";
-import { Card, CardTitle } from "./ui";
+import { Card, CardTitle, MoreLink } from "./ui";
 
 // Diário Premium, phase 1 (20270206, PLAN_PREMIUM.md): her trial and her
 // state. Nothing is charged yet: the Pix Automático subscription is phase 2.
@@ -174,7 +174,8 @@ function StateCard({ p }: { p: DiaryPremium }) {
   );
 }
 
-function StartTrial({ p }: { p: DiaryPremium }) {
+/** Starting her trial, from Profile or from Today: one tap, no payment details (D1). */
+function useStartTrial() {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const start = useMutation({
@@ -185,6 +186,16 @@ function StartTrial({ p }: { p: DiaryPremium }) {
     },
     onError: (e) => setError(diaryErrorText(e)),
   });
+  return { start, error };
+}
+
+/** Whether she can start a trial now: offered, never used, with days to give. */
+export function canStartTrial(p: DiaryPremium | undefined): p is DiaryPremium {
+  return Boolean(p && p.offer.open && !p.trial_used && p.offer.trial_days > 0 && !p.premium);
+}
+
+function StartTrial({ p }: { p: DiaryPremium }) {
+  const { start, error } = useStartTrial();
   const price = priceLine(p);
   return (
     <div className="space-y-3">
@@ -204,22 +215,150 @@ function StartTrial({ p }: { p: DiaryPremium }) {
   );
 }
 
-/** On Today: from the trial's 23rd day, how long is left, linked to Premium. */
-export function PremiumReminder() {
-  const { data: p } = usePremium();
-  if (!p || !p.remind || p.days_left == null || !p.until) return null;
+const LATER_KEY = "empowerfi.premium.later";
+const LATER_DAYS = 7;
+
+function laterActive(today: string | undefined): boolean {
+  try {
+    const until = localStorage.getItem(LATER_KEY);
+    return Boolean(until && today && until >= today);
+  } catch {
+    return false;
+  }
+}
+
+const plusDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/** A quiet line on Today that opens Profile > Diário Premium. */
+function TodayLink({ icon: Icon, strong, children }: { icon: typeof Sparkles; strong?: boolean; children: ReactNode }) {
   return (
     <Link to="/app/diario/perfil/premium"
-      className="flex min-h-12 items-center gap-3 rounded-xl border-2 border-gold/60 bg-card px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <Sparkles size={18} className="shrink-0 text-gold" aria-hidden="true" />
-      <span>
+      className={`flex min-h-12 items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${strong ? "border-2 border-gold/60" : "border border-border"}`}>
+      <Icon size={18} className="shrink-0 text-gold" aria-hidden="true" />
+      <span className="flex-1">{children}</span>
+      <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+    </Link>
+  );
+}
+
+/**
+ * On Today (her review in dev, 17/12/2026: Premium was too hidden in Profile):
+ * the offer with a one-tap "Ativar Premium grátis" while she can start a
+ * trial; once she has Premium, how long it lasts, a tap from the details.
+ * "Agora não" puts the offer away for a week on this device.
+ */
+export function PremiumOnToday({ today }: { today?: string }) {
+  const { data: p } = usePremium();
+  const [later, setLater] = useState(() => laterActive(today));
+  const { start, error } = useStartTrial();
+  if (!p) return null;
+
+  if (p.state === "trial" && p.until && p.days_left != null) {
+    return (
+      <TodayLink icon={Sparkles} strong={p.remind}>
         {p.days_left === 1
           ? tr({ en: "Your free Premium ends today.", pt: "Seu Premium grátis termina hoje." })
           : tr({
-            en: `${daysText(p.days_left)} left of your free Premium, until ${dayMonth(p.until)}.`,
-            pt: `Faltam ${daysText(p.days_left)} do seu Premium grátis, até ${dayMonth(p.until)}.`,
+            en: `Free Premium: ${daysText(p.days_left)} left, until ${dayMonth(p.until)}.`,
+            pt: `Premium grátis: faltam ${daysText(p.days_left)}, até ${dayMonth(p.until)}.`,
           })}
-      </span>
-    </Link>
+      </TodayLink>
+    );
+  }
+  if (p.state === "comp" && p.until) {
+    return (
+      <TodayLink icon={Gift}>
+        {p.comp_campaign
+          ? tr({ en: `You won Premium until ${dayMonth(p.until)}!`, pt: `Você ganhou Premium até ${dayMonth(p.until)}!` })
+          : tr({ en: `Premium, on us, until ${dayMonth(p.until)}.`, pt: `Premium de presente até ${dayMonth(p.until)}.` })}
+      </TodayLink>
+    );
+  }
+  if (p.state === "grace" && p.until) {
+    return (
+      <TodayLink icon={Sparkles} strong>
+        {tr({ en: "The last Pix for Premium did not go through.", pt: "O último Pix do Premium não foi pago." })}
+      </TodayLink>
+    );
+  }
+  if (!canStartTrial(p) || later) return null;
+
+  const putAway = () => {
+    try {
+      if (today) localStorage.setItem(LATER_KEY, plusDays(today, LATER_DAYS - 1));
+    } catch { /* private mode: it just shows again */ }
+    setLater(true);
+  };
+
+  return (
+    <Card labelledBy="premium-today" className="border-2 border-gold/60">
+      <CardTitle id="premium-today" aside={<Sparkles size={18} className="text-gold" aria-hidden="true" />}>
+        {tr({ en: `Diário Premium free for ${daysText(p.offer.trial_days)}`, pt: `Diário Premium grátis por ${daysText(p.offer.trial_days)}` })}
+      </CardTitle>
+      <p className="text-sm">
+        {tr({
+          en: "Your MEI report in PDF, the DAS and projections of your sales. No card, no Pix.",
+          pt: "Relatório do MEI em PDF, o DAS e projeções do seu faturamento. Sem cartão e sem Pix.",
+        })}
+      </p>
+      <Button className="min-h-12 w-full" disabled={start.isPending} onClick={() => start.mutate()}>
+        {start.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+        {tr({ en: "Activate free Premium", pt: "Ativar Premium grátis" })}
+      </Button>
+      {error && <p role="alert" className="text-sm text-alert">{error}</p>}
+      <div className="flex items-center justify-between gap-3">
+        <MoreLink to="/app/diario/perfil/premium">{tr({ en: "What it includes", pt: "O que inclui" })}</MoreLink>
+        <Button variant="ghost" className="min-h-10" onClick={putAway}>{tr({ en: "Not now", pt: "Agora não" })}</Button>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * On Desafios: the milestones of her campaign that give Premium, as a reward
+ * to reach (20270207). Nothing when none does.
+ */
+export function PremiumMilestones() {
+  const { data: p } = usePremium();
+  const milestones = p?.milestones ?? [];
+  if (!milestones.length) return null;
+  return (
+    <Card labelledBy="premium-milestones">
+      <CardTitle id="premium-milestones" aside={<Gift size={18} className="text-gold" aria-hidden="true" />}>
+        {tr({ en: "Extra reward: Diário Premium", pt: "Prêmio extra: Diário Premium" })}
+      </CardTitle>
+      <ul className="space-y-2">
+        {milestones.map((m) => (
+          <li key={m.code} className="flex items-center justify-between gap-3 rounded-lg bg-secondary px-3 py-2 text-sm">
+            <span>
+              <span className="block font-medium">{m.title}</span>
+              <span className="text-muted-foreground">
+                {tr({
+                  en: `${daysText(m.threshold_days)} recorded: ${daysText(m.days)} of Premium`,
+                  pt: `${daysText(m.threshold_days)} registrados: ${daysText(m.days)} de Premium`,
+                })}
+              </span>
+            </span>
+            {m.earned ? (
+              <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-positive">
+                <Check size={16} aria-hidden="true" />{tr({ en: "Won", pt: "Ganhou" })}
+              </span>
+            ) : (
+              <span className="shrink-0 font-ui font-semibold tabular-nums">+{m.days}d</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        {tr({
+          en: "Premium won in a challenge does not use your free trial.",
+          pt: "O Premium ganho no desafio não gasta o seu período grátis.",
+        })}
+      </p>
+    </Card>
   );
 }

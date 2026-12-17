@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import PremiumSection, { PremiumReminder, premiumVisible } from "./Premium";
+import PremiumSection, { PremiumMilestones, PremiumOnToday, premiumVisible } from "./Premium";
 import { diary, type DiaryPremium } from "./diary";
 
 const base: DiaryPremium = {
@@ -51,14 +51,49 @@ describe("Diário Premium", () => {
     expect(await screen.findByText(/Mulheres que Faturam/)).toBeTruthy();
   });
 
-  it("reminds her on Today only near the end of the trial", async () => {
-    show(<PremiumReminder />, premium({ premium: true, state: "trial", until: "2027-01-15", days_left: 8, remind: true, trial_used: true }));
-    expect(await screen.findByRole("link", { name: /8 days left|Faltam 8 dias/ })).toBeTruthy();
+  it("offers Premium on Today with one tap, and puts it away for a week", async () => {
+    localStorage.clear();
+    show(<PremiumOnToday today="2026-12-17" />, premium({}));
+    const activate = await screen.findByRole("button", { name: /Activate free Premium|Ativar Premium grátis/ });
+    const started = vi.spyOn(diary, "startPremiumTrial").mockResolvedValue(
+      premium({ premium: true, state: "trial", until: "2027-01-15", days_left: 30, trial_used: true }));
+    fireEvent.click(activate);
+    expect(await screen.findByRole("link", { name: /30 days left|faltam 30 dias/ })).toBeTruthy();
+    expect(started).toHaveBeenCalledOnce();
+  });
+
+  it("'Not now' hides the offer on Today", async () => {
+    localStorage.clear();
+    show(<PremiumOnToday today="2026-12-17" />, premium({}));
+    fireEvent.click(await screen.findByRole("button", { name: /Not now|Agora não/ }));
+    expect(screen.queryByRole("button", { name: /Activate free Premium|Ativar Premium grátis/ })).toBeNull();
+    expect(localStorage.getItem("empowerfi.premium.later")).toBe("2026-12-23");
+  });
+
+  it("tells her on Today that she won Premium", async () => {
+    show(<PremiumOnToday today="2026-12-17" />, premium({ premium: true, state: "comp", until: "2026-12-26", days_left: 10, comp_source: "console" }));
+    expect(await screen.findByRole("link", { name: /Premium/ })).toBeTruthy();
+  });
+
+  it("reminds her on Today near the end of the trial", async () => {
+    show(<PremiumOnToday today="2027-01-08" />, premium({ premium: true, state: "trial", until: "2027-01-15", days_left: 8, remind: true, trial_used: true }));
+    expect(await screen.findByRole("link", { name: /8 days left|faltam 8 dias/ })).toBeTruthy();
+  });
+
+  it("shows on Desafios the milestones that give Premium", async () => {
+    show(<PremiumMilestones />, premium({ milestones: [
+      { code: "d10", title: "10 dias", threshold_days: 10, days: 30, earned: true },
+      { code: "d20", title: "20 dias", threshold_days: 20, days: 30, earned: false },
+    ] }));
+    expect(await screen.findByText(/Extra reward|Prêmio extra/)).toBeTruthy();
+    expect(screen.getByText(/^(Won|Ganhou)$/)).toBeTruthy();
+    expect(screen.getByText("+30d")).toBeTruthy();
   });
 
   it("shows nothing where the database has no Premium yet", async () => {
-    show(<PremiumReminder />, new Error("Could not find the function public.diary_premium"));
+    show(<PremiumOnToday today="2026-12-17" />, new Error("Could not find the function public.diary_premium"));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

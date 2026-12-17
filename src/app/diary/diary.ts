@@ -405,6 +405,16 @@ export interface DiaryPremium {
   comp_source: "console" | "campaign" | null;
   comp_campaign: string | null;
   offer: { open: boolean; monthly_cents: number | null; annual_cents: number | null; trial_days: number };
+  /** Her campaign's milestones that give Premium (20270207); absent before that migration. */
+  milestones?: PremiumMilestone[];
+}
+
+export interface PremiumMilestone {
+  code: string;
+  title: string;
+  threshold_days: number;
+  days: number;
+  earned: boolean;
 }
 
 /**

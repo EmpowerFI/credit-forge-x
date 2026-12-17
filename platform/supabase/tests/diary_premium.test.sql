@@ -14,7 +14,7 @@ select set_config(
   true
 );
 
-select plan(24);
+select plan(27);
 
 -- ------------------------------------------------------------------ fixtures
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000f0a01', 'p-lia@test.dev');
@@ -98,6 +98,12 @@ select private.house_program(), m.code, 90
  where v.program_id = private.house_program()
  order by v.version desc, m.threshold_days limit 1;
 
+select pg_temp.as_lia();
+set local role authenticated;
+select is(jsonb_array_length(public.diary_premium() -> 'milestones'), 1, 'Desafios shows the milestone that gives Premium');
+select is(public.diary_premium() #>> '{milestones,0,earned}', 'false', 'not earned yet');
+reset role;
+
 insert into public.reward_grants (entrepreneur_id, code, programme_id, status, streak_started_on, kept_days, program_id)
 select '00000000-0000-0000-0000-0000000f0e01', mc.code,
        (select v.id from public.reward_programme_versions v where v.program_id = mc.program_id order by v.version desc limit 1),
@@ -112,6 +118,11 @@ update public.reward_grants set status = 'granted' where entrepreneur_id = '0000
 select is((select count(*)::int from public.diary_premium_comps
             where entrepreneur_id = '00000000-0000-0000-0000-0000000f0e01' and source = 'campaign'),
           1, 'once granted, the milestone gives its Premium -- once');
+
+select pg_temp.as_lia();
+set local role authenticated;
+select is(public.diary_premium() #>> '{milestones,0,earned}', 'true', 'and Desafios marks it earned');
+reset role;
 
 select * from finish();
 rollback;
