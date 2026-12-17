@@ -345,12 +345,6 @@ export function PremiumMilestones() {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground">
-        {tr({
-          en: "Premium won in a challenge does not use your free trial.",
-          pt: "O Premium ganho no desafio não gasta o seu período grátis.",
-        })}
-      </p>
     </Card>
   );
 }
