@@ -11,6 +11,7 @@ import { BusinessSwitcher } from "./business";
 import { useBusiness } from "./businessState";
 import { type Activity, cnpjValid, CnpjNotFound, formatCnae, formatCnpj, lookupCnpj, onlyDigits } from "./cnpj";
 import { brl, diary, diaryErrorText, type DiaryMei, type MeiFiscalInput } from "./diary";
+import MeiReports from "./MeiReports";
 import { Bar, Card, CardTitle } from "./ui";
 
 // Meu MEI (20270208, PLAN_PREMIUM.md phase 3a): her business's CNPJ data and
@@ -73,6 +74,7 @@ export default function MeiSection() {
             </Card>
           )}
           <FiscalForm key={`${current.id}-${mei.data.fiscal?.updated_at ?? "new"}`} businessId={current.id} m={mei.data} />
+          {mei.data.fiscal?.is_mei === true && <MeiReports m={mei.data} />}
         </>
       ) : null}
     </div>

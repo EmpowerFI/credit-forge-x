@@ -450,6 +450,50 @@ export interface DiaryMei {
 
 export type MeiFiscalInput = Partial<Omit<MeiFiscal, "updated_at">> & { cnpj: string };
 
+export type MeiActivity = MeiFiscal["activities"][number];
+
+/** One activity's month in the monthly report: the total, and how much had a nota fiscal. */
+export interface MeiReportLine { total_cents: number; with_nf_cents: number; without_nf_cents: number }
+
+/** A report she made (20270209), frozen as it was: readable with or without Premium (D7). */
+export interface MeiReport {
+  id: string;
+  kind: "month" | "dasn";
+  business_id: string;
+  cnpj: string;
+  legal_name: string | null;
+  year: number;
+  month: number | null;
+  total_cents: number;
+  lines: Partial<Record<MeiActivity, MeiReportLine>> & { icms_cents?: number; iss_cents?: number; had_employee?: boolean };
+  partial: boolean;
+  generated_at: string;
+}
+
+/** The month as the report will show it, and the report she already made for it. */
+export interface MeiReportDraft {
+  business_id: string;
+  year: number;
+  month: number;
+  total_cents: number;
+  activities: MeiActivity[];
+  partial: boolean;
+  saved: MeiReport | null;
+}
+
+/** The year's DASN-SIMEI as the diary sees it. months_missing: months with sales and no up-to-date report. */
+export interface DasnDraft {
+  business_id: string;
+  year: number;
+  total_cents: number;
+  activities: MeiActivity[];
+  icms_cents: number;
+  months_missing: number[];
+  partial: boolean;
+  deadline: string;
+  saved: MeiReport | null;
+}
+
 /**
  * Her Atestado de engajamento (20270203): building until sixty days of diary,
  * issued at sixty, complete at ninety. An attestation that she kept her diary,
@@ -605,6 +649,16 @@ export const diary = {
   mei: (year?: number) => call<DiaryMei>("diary_mei", { ...(year ? { p_year: year } : {}), ...biz() }),
   setFiscal: (businessId: string, p: MeiFiscalInput) =>
     call<DiaryMei>("diary_business_fiscal_set", { p_business_id: businessId, p }),
+  /** The monthly report and the DASN (20270209). Making one is Premium; reading one is not. */
+  meiReportDraft: (year: number, month: number) =>
+    call<MeiReportDraft>("diary_mei_report_draft", { p_year: year, p_month: month, p_business_id: selectedBusiness ?? null }),
+  meiReportSave: (businessId: string, year: number, month: number, lines: Partial<Record<MeiActivity, { total_cents?: number; with_nf_cents: number }>>) =>
+    call<MeiReport>("diary_mei_report_save", { p_business_id: businessId, p_year: year, p_month: month, p_lines: lines }),
+  dasnDraft: (year: number) => call<DasnDraft>("diary_dasn_draft", { p_year: year, p_business_id: selectedBusiness ?? null }),
+  dasnSave: (businessId: string, year: number, p: { icms_cents: number; had_employee: boolean }) =>
+    call<MeiReport>("diary_dasn_save", { p_business_id: businessId, p_year: year, p }),
+  meiReports: () => call<MeiReport[]>("diary_mei_reports", biz()),
+  meiReport: (id: string) => call<MeiReport>("diary_mei_report", { p_id: id }),
   monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period, ...biz() }),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents, ...biz() }),
   setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days, ...biz() }),
@@ -958,6 +1012,15 @@ export function diaryErrorText(error: unknown): string {
     ["cnae_invalid", { en: "The CNAE has seven digits.", pt: "O CNAE tem sete dígitos." }],
     ["mei_activity_invalid", { en: "Choose what the business does.", pt: "Escolha o que o negócio faz." }],
     ["mei_opened_in_future", { en: "The opening date cannot be in the future.", pt: "A data de abertura não pode ser no futuro." }],
+    ["premium_required", { en: "This is part of Premium.", pt: "Isto faz parte do Premium." }],
+    ["mei_cnpj_required", { en: "Save your MEI's CNPJ first, under Meu MEI.", pt: "Salve primeiro o CNPJ do seu MEI, em Meu MEI." }],
+    ["mei_activity_required", { en: "Mark what your business does (retail, manufacturing or services) under Meu MEI.", pt: "Marque o que o seu negócio faz (comércio, indústria ou serviços) em Meu MEI." }],
+    ["mei_report_split_mismatch", { en: "The activities must add up to the month's sales.", pt: "As atividades precisam somar o total de vendas do mês." }],
+    ["mei_report_amount_invalid", { en: "Check the amounts: what had a nota cannot be more than the total.", pt: "Confira os valores: o que teve nota não pode passar do total." }],
+    ["mei_period_in_future", { en: "That month has not come yet.", pt: "Esse mês ainda não chegou." }],
+    ["mei_period_before_opening", { en: "The CNPJ did not exist yet then.", pt: "O CNPJ ainda não existia nessa época." }],
+    ["dasn_employee_required", { en: "Say whether you had an employee.", pt: "Diga se você teve empregado." }],
+    ["mei_report_not_found", { en: "This report was not found.", pt: "Não encontramos este relatório." }],
     ["mei_year_before_opening", { en: "The business did not exist yet that year.", pt: "O negócio ainda não existia nesse ano." }],
     ["premium_trial_closed", { en: "The free trial is not open right now.", pt: "O período grátis não está aberto agora." }],
     [/on the day or the day after/, { en: "You can record today or yesterday only.", pt: "Só dá para registrar hoje ou ontem." }],
