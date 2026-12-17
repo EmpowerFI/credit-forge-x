@@ -190,7 +190,9 @@ function FiscalForm({ businessId, m }: { businessId: string; m: DiaryMei }) {
     onSuccess: (d) => {
       setLookupNote(d.is_mei === false
         ? tr({ en: "Found. The registry says this CNPJ is not a MEI.", pt: "Encontrado. O cadastro diz que este CNPJ não é MEI." })
-        : tr({ en: "Found. Check the details and save.", pt: "Encontrado. Confira os dados e salve." }));
+        : d.is_mei === null
+          ? tr({ en: "Found. This source does not say whether it is a MEI: tick it below if it is.", pt: "Encontrado. Esta fonte não informa se é MEI: marque abaixo se for." })
+          : tr({ en: "Found. Check the details and save.", pt: "Encontrado. Confira os dados e salve." }));
       set({
         legal_name: d.legal_name ?? "", cnae_code: d.cnae_code ? formatCnae(d.cnae_code) : "", cnae_text: d.cnae_text ?? "",
         opened_on: d.opened_on ?? "", is_mei: d.is_mei, activities: d.activities.length ? d.activities : form.activities, source: d.source,
@@ -317,8 +319,8 @@ function FiscalForm({ businessId, m }: { businessId: string; m: DiaryMei }) {
       </form>
       <p className="text-xs text-muted-foreground">
         {tr({
-          en: "The lookup uses the Receita Federal's public CNPJ registry, through BrasilAPI or Minha Receita.",
-          pt: "A busca usa o cadastro público de CNPJ da Receita Federal, pela BrasilAPI ou pela Minha Receita.",
+          en: "The lookup uses the Receita Federal's public CNPJ registry, through BrasilAPI, Minha Receita or CNPJá.",
+          pt: "A busca usa o cadastro público de CNPJ da Receita Federal, pela BrasilAPI, pela Minha Receita ou pelo CNPJá.",
         })}
       </p>
     </Card>

@@ -20,6 +20,7 @@ describe("CNPJ", () => {
   });
 
   it("reads what the business does from the CNAE", () => {
+    expect(activitiesFromCnae("5612100")).toEqual(["comercio"]);
     expect(activitiesFromCnae("1091102")).toEqual(["industria"]);
     expect(activitiesFromCnae("4721102")).toEqual(["comercio"]);
     expect(activitiesFromCnae("9602501")).toEqual(["servicos"]);
@@ -47,6 +48,28 @@ describe("CNPJ", () => {
 
   it("fails plainly when no source answers", async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError("offline"));
-    await expect(lookupCnpj("11222333000181", fetcher as unknown as typeof fetch)).rejects.toThrow("cnpj_lookup_unavailable");
+    await expect(lookupCnpj("11222333000181", fetcher as unknown as typeof fetch, 0)).rejects.toThrow("cnpj_lookup_unavailable");
+    expect(fetcher).toHaveBeenCalledTimes(6);
+  });
+
+  it("asks CNPJá when the other two refuse, and says nothing about MEI from it", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(429, {}))
+      .mockRejectedValueOnce(new TypeError("blocked"))
+      .mockResolvedValueOnce(json(200, {
+        founded: "2026-02-10", company: { name: "65.056.077 ALINE" }, mainActivity: { id: 7319002, text: "Promoção de vendas" },
+      }));
+    const d = await lookupCnpj("65056077000129", fetcher as unknown as typeof fetch, 0);
+    expect(fetcher.mock.calls[2][0]).toContain("open.cnpja.com/office/65056077000129");
+    expect(d).toMatchObject({ source: "cnpja", legal_name: "65.056.077 ALINE", cnae_code: "7319002", opened_on: "2026-02-10", is_mei: null, activities: ["servicos"] });
+  });
+
+  it("tries once more after a moment when every source refused", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(429, {})).mockResolvedValueOnce(json(503, {})).mockResolvedValueOnce(json(429, {}))
+      .mockResolvedValueOnce(json(200, { razao_social: "BIA", cnae_fiscal: 1091102, opcao_pelo_mei: true }));
+    const d = await lookupCnpj("11222333000181", fetcher as unknown as typeof fetch, 0);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(d).toMatchObject({ source: "brasilapi", is_mei: true });
   });
 });

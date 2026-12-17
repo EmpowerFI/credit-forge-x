@@ -1,8 +1,11 @@
 // Her business's CNPJ (20270208): the mask, the check digits, the lookup in
 // the public registry and what the main CNAE says the business does.
-// The lookup runs in the browser: BrasilAPI first, Minha Receita if it fails.
-// Both serve the Receita Federal's open CNPJ data. Whatever they return, she
-// can correct it before saving.
+// The lookup runs in the browser: BrasilAPI first, then Minha Receita, then
+// CNPJá's open API. All three serve the Receita Federal's open CNPJ data and
+// all three limit how often one phone may ask (BrasilAPI answers 429 without
+// CORS headers, so the browser sees only a failed request). When none
+// answers, the diary waits a moment and asks once more. Whatever they return,
+// she can correct it before saving.
 
 export type Activity = "comercio" | "industria" | "servicos";
 
@@ -14,7 +17,7 @@ export interface CnpjData {
   opened_on: string | null;
   is_mei: boolean | null;
   activities: Activity[];
-  source: "brasilapi" | "minhareceita";
+  source: "brasilapi" | "minhareceita" | "cnpja";
 }
 
 export const onlyDigits = (s: string) => s.replace(/\D/g, "");
@@ -46,7 +49,8 @@ export const formatCnae = (code: string) =>
 /**
  * What the main CNAE's division says the business does, for the monthly
  * revenue report's three lines: 05–33 make things (indústria), 45–47 sell
- * them (comércio), the rest serve (serviços). Farming (01–03) is not a MEI
+ * them (comércio), 56 serves food (comércio for the MEI), the rest serve
+ * (serviços). Farming (01–03) is not a MEI
  * line of its own: she chooses.
  */
 export function activitiesFromCnae(code: string | null): Activity[] {
@@ -55,58 +59,83 @@ export function activitiesFromCnae(code: string | null): Activity[] {
   if (division <= 3) return [];
   if (division <= 33) return ["industria"];
   if (division >= 45 && division <= 47) return ["comercio"];
+  // Food service (restaurants, snack bars, street food): the MEI pays ICMS on it, like a sale of goods.
+  if (division === 56) return ["comercio"];
   return ["servicos"];
 }
 
 type Raw = Record<string, unknown>;
 
-function normalise(raw: Raw, cnpj: string, source: CnpjData["source"]): CnpjData {
-  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-  const cnae = raw.cnae_fiscal == null ? null : onlyDigits(String(raw.cnae_fiscal)).padStart(7, "0");
-  const opened = text(raw.data_inicio_atividade);
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+function fromParts(cnpj: string, source: CnpjData["source"], p: {
+  name: unknown; cnae: unknown; cnaeText: unknown; opened: unknown; mei: unknown;
+}): CnpjData {
+  const cnae = p.cnae == null ? null : onlyDigits(String(p.cnae)).padStart(7, "0");
+  const opened = text(p.opened);
   return {
     cnpj,
-    legal_name: text(raw.razao_social),
+    legal_name: text(p.name),
     cnae_code: cnae && cnae.length === 7 && cnae !== "0000000" ? cnae : null,
-    cnae_text: text(raw.cnae_fiscal_descricao),
+    cnae_text: text(p.cnaeText),
     opened_on: opened && /^\d{4}-\d{2}-\d{2}$/.test(opened) ? opened : null,
-    is_mei: typeof raw.opcao_pelo_mei === "boolean" ? raw.opcao_pelo_mei : null,
+    is_mei: typeof p.mei === "boolean" ? p.mei : null,
     activities: activitiesFromCnae(cnae),
     source,
   };
 }
+
+/** BrasilAPI and Minha Receita share the Receita's field names. */
+const receitaShape = (source: CnpjData["source"]) => (raw: Raw, cnpj: string) => fromParts(cnpj, source, {
+  name: raw.razao_social, cnae: raw.cnae_fiscal, cnaeText: raw.cnae_fiscal_descricao,
+  opened: raw.data_inicio_atividade, mei: raw.opcao_pelo_mei,
+});
+
+/** CNPJá's open API names things in English and does not say whether it is a MEI. */
+const cnpjaShape = (raw: Raw, cnpj: string) => {
+  const company = (raw.company ?? {}) as Raw;
+  const main = (raw.mainActivity ?? {}) as Raw;
+  return fromParts(cnpj, "cnpja", { name: company.name, cnae: main.id, cnaeText: main.text, opened: raw.founded, mei: null });
+};
 
 /** Gives up on a slow source; where the browser has no AbortSignal.timeout, it waits. */
 const timeout = (ms: number) => (typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(ms) : undefined);
 
 export class CnpjNotFound extends Error {}
 
-const SOURCES: { source: CnpjData["source"]; url: (cnpj: string) => string }[] = [
-  { source: "brasilapi", url: (c) => `https://brasilapi.com.br/api/cnpj/v1/${c}` },
-  { source: "minhareceita", url: (c) => `https://minhareceita.org/${c}` },
+const SOURCES: { url: (cnpj: string) => string; read: (raw: Raw, cnpj: string) => CnpjData }[] = [
+  { url: (c) => `https://brasilapi.com.br/api/cnpj/v1/${c}`, read: receitaShape("brasilapi") },
+  { url: (c) => `https://minhareceita.org/${c}`, read: receitaShape("minhareceita") },
+  { url: (c) => `https://open.cnpja.com/office/${c}`, read: cnpjaShape },
 ];
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Her CNPJ in the public registry. A 404 from a source means the CNPJ does
- * not exist; any other failure tries the next source. Throws CnpjNotFound,
- * or a plain Error when no source answered.
+ * not exist there; any other failure tries the next source. When every
+ * source failed without a 404, it waits `retryAfterMs` and goes round once
+ * more. Throws CnpjNotFound, or a plain Error when no source answered.
  */
-export async function lookupCnpj(input: string, fetcher: typeof fetch = fetch): Promise<CnpjData> {
+export async function lookupCnpj(input: string, fetcher: typeof fetch = fetch, retryAfterMs = 2000): Promise<CnpjData> {
   const cnpj = onlyDigits(input);
   let notFound = false;
-  for (const s of SOURCES) {
-    try {
-      const res = await fetcher(s.url(cnpj), { headers: { Accept: "application/json" }, signal: timeout(8000) });
-      if (res.status === 404) {
-        notFound = true;
-        continue;
+  for (let round = 0; round < 2; round++) {
+    if (round > 0) await pause(retryAfterMs);
+    for (const s of SOURCES) {
+      try {
+        const res = await fetcher(s.url(cnpj), { headers: { Accept: "application/json" }, signal: timeout(10000) });
+        if (res.status === 404) {
+          notFound = true;
+          continue;
+        }
+        if (!res.ok) continue;
+        return s.read((await res.json()) as Raw, cnpj);
+      } catch {
+        // Offline, a timeout, a source down or refusing for now: the next one.
       }
-      if (!res.ok) continue;
-      return normalise((await res.json()) as Raw, cnpj, s.source);
-    } catch {
-      // Offline, a timeout or a source down: the next one.
     }
+    if (notFound) throw new CnpjNotFound(cnpj);
   }
-  if (notFound) throw new CnpjNotFound(cnpj);
   throw new Error("cnpj_lookup_unavailable");
 }

@@ -426,7 +426,7 @@ export interface MeiFiscal {
   opened_on: string | null;
   is_mei: boolean | null;
   activities: ("comercio" | "industria" | "servicos")[];
-  source: "typed" | "brasilapi" | "minhareceita";
+  source: "typed" | "brasilapi" | "minhareceita" | "cnpja";
   updated_at: string;
 }
 
