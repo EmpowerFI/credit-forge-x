@@ -61,7 +61,17 @@ export default function MeiSection() {
         </Card>
       ) : mei.data ? (
         <>
-          {mei.data.fiscal && <LimitCard m={mei.data} />}
+          {mei.data.fiscal?.is_mei === true && <LimitCard m={mei.data} />}
+          {mei.data.fiscal && mei.data.fiscal.is_mei !== true && (
+            <Card>
+              <p className="text-sm text-muted-foreground">
+                {tr({
+                  en: "The diary tracks the limit only for a MEI. For other company types, talk to your accountant.",
+                  pt: "O controle de limite do diário é para MEI. Para outros enquadramentos, fale com seu contador.",
+                })}
+              </p>
+            </Card>
+          )}
           <FiscalForm key={`${current.id}-${mei.data.fiscal?.updated_at ?? "new"}`} businessId={current.id} m={mei.data} />
         </>
       ) : null}
@@ -319,7 +329,7 @@ function FiscalForm({ businessId, m }: { businessId: string; m: DiaryMei }) {
 export function MeiLimitAlert() {
   const { current } = useBusiness();
   const { data: m } = useMei(current?.formalization === "mei");
-  if (!m || !m.fiscal || m.level === "ok") return null;
+  if (!m || m.fiscal?.is_mei !== true || m.level === "ok") return null;
   const pct = Math.round((m.sales_cents / m.limit_cents) * 100);
   return (
     <Link to="/app/diario/perfil/mei"

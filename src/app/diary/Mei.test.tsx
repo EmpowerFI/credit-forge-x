@@ -66,6 +66,18 @@ describe("Meu MEI", () => {
     expect(await screen.findByText(/up to 20%|até 20%/)).toBeTruthy();
   });
 
+  it("shows the MEI limit only for a MEI", async () => {
+    show(<MeiSection />, { ...base, fiscal: { ...fiscal, is_mei: false }, sales_cents: 9000000, level: "over" });
+    expect(await screen.findByText(/only for a MEI|é para MEI/)).toBeTruthy();
+    expect(screen.queryByText(/up to 20%|até 20%/)).toBeNull();
+  });
+
+  it("no limit alert on Today when the CNPJ is not a MEI", async () => {
+    show(<MeiLimitAlert />, { ...base, fiscal: { ...fiscal, is_mei: false }, sales_cents: 9000000, level: "over" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("alerts on Today past 80% of the limit, and not before", async () => {
     show(<MeiLimitAlert />, { ...base, fiscal, sales_cents: 6600000, level: "near" });
     expect(await screen.findByRole("link", { name: /81%/ })).toBeTruthy();
