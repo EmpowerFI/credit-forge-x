@@ -123,14 +123,6 @@ function StateCard({ p }: { p: DiaryPremium }) {
             })
             : tr({ en: `A gift from EmpowerFI, until ${dayMonth(p.until)}.`, pt: `Presente da EmpowerFI, até ${dayMonth(p.until)}.` })}
         </p>
-        {!p.trial_used && (
-          <p className="text-sm text-muted-foreground">
-            {tr({
-              en: "It does not use your free trial: that is still there for later.",
-              pt: "Ele não gasta o seu período grátis: ele continua guardado para depois.",
-            })}
-          </p>
-        )}
       </Card>
     );
   }
