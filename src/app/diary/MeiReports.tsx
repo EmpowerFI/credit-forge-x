@@ -171,11 +171,14 @@ function MonthForm({ d, premium }: { d: MeiReportDraft; premium: boolean }) {
   const [nf, setNf] = useState<Record<string, string>>(() =>
     Object.fromEntries(acts.map((a) => [a, asText(d.saved?.lines[a]?.with_nf_cents)])));
 
-  const total = (a: MeiActivity) => (single ? d.total_cents : centsOrZero(totals[a] ?? ""));
-  const sum = acts.reduce((s, a) => s + (total(a) ?? 0), 0);
+  // With several activities she types all but the last; the last is the rest
+  // of the month, so the split always adds up to the month's sales.
+  const last = acts[acts.length - 1];
+  const typed = acts.slice(0, -1).reduce((s, a) => s + (centsOrZero(totals[a] ?? "") ?? 0), 0);
+  const total = (a: MeiActivity) => (single ? d.total_cents : a === last ? d.total_cents - typed : centsOrZero(totals[a] ?? ""));
   const parsedOk = acts.every((a) => total(a) !== null && centsOrZero(nf[a] ?? "") !== null);
   const nfTooBig = acts.find((a) => (centsOrZero(nf[a] ?? "") ?? 0) > (total(a) ?? 0));
-  const mismatch = !single && sum !== d.total_cents;
+  const mismatch = !single && typed > d.total_cents;
   const stale = d.saved && d.saved.total_cents !== d.total_cents;
 
   const save = useMutation({
@@ -218,9 +221,15 @@ function MonthForm({ d, premium }: { d: MeiReportDraft; premium: boolean }) {
         return (
           <fieldset key={a} className="space-y-2 rounded-lg border border-border p-3">
             <legend className="px-1 text-sm font-semibold">{tr(ACTIVITY_SHORT[a])}</legend>
-            {!single && (
+            {!single && a !== last && (
               <MoneyField id={`${id}-${a}-t`} label={tr({ en: "Sales in this activity", pt: "Vendas nesta atividade" })}
                 value={totals[a] ?? ""} onChange={(v) => setTotals((s) => ({ ...s, [a]: v }))} />
+            )}
+            {!single && a === last && (
+              <p className="text-sm">
+                {tr({ en: "Sales in this activity (the rest of the month): ", pt: "Vendas nesta atividade (o restante do mês): " })}
+                <strong className="whitespace-nowrap tabular-nums">{brl(Math.max(0, t))}</strong>
+              </p>
             )}
             <MoneyField id={`${id}-${a}-nf`} label={tr({ en: "How much had a nota fiscal", pt: "Quanto teve nota fiscal" })}
               value={nf[a] ?? ""} onChange={(v) => setNf((s) => ({ ...s, [a]: v }))}
@@ -231,11 +240,11 @@ function MonthForm({ d, premium }: { d: MeiReportDraft; premium: boolean }) {
           </fieldset>
         );
       })}
-      {mismatch && acts.some((a) => (totals[a] ?? "").trim() !== "") && (
+      {mismatch && (
         <p role="status" className="text-sm text-alert">
           {tr({
-            en: `The activities add up to ${brl(sum)}; the month had ${brl(d.total_cents)}.`,
-            pt: `As atividades somam ${brl(sum)}; o mês teve ${brl(d.total_cents)}.`,
+            en: `The activities add up to ${brl(typed)}, more than the month's ${brl(d.total_cents)}.`,
+            pt: `As atividades somam ${brl(typed)}, mais que o total do mês (${brl(d.total_cents)}).`,
           })}
         </p>
       )}

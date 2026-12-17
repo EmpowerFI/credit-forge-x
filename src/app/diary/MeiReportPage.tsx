@@ -39,7 +39,7 @@ export default function MeiReportPage() {
       {q.isLoading ? <Skeleton className="h-96 w-full rounded-xl" /> : q.error ? (
         <p role="alert" className="text-sm text-destructive">{diaryErrorText(q.error)}</p>
       ) : q.data ? (
-        <article className="space-y-4 rounded-xl border border-border bg-card p-5 text-card-foreground print:border-0 print:p-0">
+        <article className="space-y-4 rounded-xl [-webkit-print-color-adjust:exact] [print-color-adjust:exact] border border-border bg-card p-5 text-card-foreground print:border-0 print:p-0">
           {q.data.kind === "month" ? <MonthReport r={q.data} /> : <Dasn r={q.data} />}
           <Footer r={q.data} />
         </article>
@@ -76,13 +76,14 @@ const BLOCKS: { act: MeiActivity; title: string; rows: [string, string, string];
   },
 ];
 
+/** The lines (I, II, IV…) are shaded so each reads apart from its total; it prints too. */
 function Row({ n, label, cents, strong = false }: { n: string; label: string; cents: number; strong?: boolean }) {
   return (
-    <tr className="border-t border-border">
-      <th scope="row" className={`py-2 pr-3 text-left align-top ${strong ? "font-semibold" : "font-normal"}`}>
+    <tr className={`border-t border-border ${strong ? "" : "bg-secondary"}`}>
+      <th scope="row" className={`py-2 pl-2 pr-3 text-left align-top ${strong ? "font-semibold" : "font-normal"}`}>
         <span className="mr-1 inline-block min-w-8 font-semibold">{n} –</span>{label}
       </th>
-      <td className={`whitespace-nowrap py-2 text-right align-top tabular-nums ${strong ? "font-semibold" : ""}`}>{brl(cents)}</td>
+      <td className={`whitespace-nowrap py-2 pr-2 text-right align-top tabular-nums ${strong ? "font-semibold" : ""}`}>{brl(cents)}</td>
     </tr>
   );
 }

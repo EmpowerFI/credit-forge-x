@@ -84,16 +84,19 @@ describe("MEI monthly report and DASN", () => {
     expect(screen.queryByRole("button", { name: /Make the report|Gerar o relatório/ })).toBeNull();
   });
 
-  it("asks for the split between activities and how much had a nota, then opens the report", async () => {
+  it("asks for the split between activities, fills the last with the rest, then opens the report", async () => {
     show(true, draft(), dasn());
     const make = await screen.findByRole("button", { name: /Make the report|Gerar o relatório/ });
+    // Nothing typed yet: the whole month goes to the last activity and the button works.
+    expect((make as HTMLButtonElement).disabled).toBe(false);
     const totals = screen.getAllByLabelText(/Sales in this activity|Vendas nesta atividade/);
+    expect(totals).toHaveLength(1);
     const nf = screen.getAllByLabelText(/How much had a nota fiscal|Quanto teve nota fiscal/);
-    fireEvent.change(totals[0], { target: { value: "1.000" } });
-    fireEvent.change(totals[1], { target: { value: "1.500" } });
-    expect(screen.getByText(/add up to R\$ 2\.500,00|somam R\$ 2\.500,00/)).toBeTruthy();
+    fireEvent.change(totals[0], { target: { value: "3.500" } });
+    expect(screen.getByText(/add up to R\$ 3\.500,00|somam R\$ 3\.500,00/)).toBeTruthy();
     expect((make as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(totals[1], { target: { value: "2.000" } });
+    fireEvent.change(totals[0], { target: { value: "1.000" } });
+    expect(screen.getAllByText("R$ 2.000,00")).toHaveLength(2); // the rest, and its "sem nota"
     fireEvent.change(nf[1], { target: { value: "500" } });
     expect(screen.getByText("R$ 1.500,00")).toBeTruthy();
     const saved = vi.spyOn(diary, "meiReportSave").mockResolvedValue(report);
