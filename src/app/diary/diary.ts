@@ -30,6 +30,7 @@ export const PROFILE_KEY = ["diary", "profile"] as const;
 
 /** Her businesses (20270128). Not under "history": switching business does not refetch the list. */
 export const BUSINESSES_KEY = ["diary", "businesses"] as const;
+export const PREMIUM_KEY = ["diary", "premium"] as const;
 
 /** What a business is: each of hers has its own (20270128). Only the first may go unnamed. */
 export interface BusinessProfile {
@@ -385,6 +386,71 @@ export interface HistoryEntry {
 }
 
 /**
+ * Her Diário Premium (20270206). state: paid (active or grace, from phase 2),
+ * trial, comp (given by EmpowerFI or by a campaign milestone), ended (she had
+ * it and it is over) or none. remind: a trial with 8 days or fewer left.
+ * offer: whether Premium is offered at all, and its price; closed, the diary
+ * shows nothing of Premium to whoever never had it.
+ */
+export interface DiaryPremium {
+  premium: boolean;
+  state: "active" | "grace" | "trial" | "comp" | "ended" | "none";
+  until: string | null;
+  days_left: number | null;
+  remind: boolean;
+  trial_used: boolean;
+  trial_started_on: string | null;
+  trial_ends_on: string | null;
+  plan: "monthly" | "annual" | null;
+  comp_source: "console" | "campaign" | null;
+  comp_campaign: string | null;
+  offer: { open: boolean; monthly_cents: number | null; annual_cents: number | null; trial_days: number };
+  /** Her campaign's milestones that give Premium (20270207); absent before that migration. */
+  milestones?: PremiumMilestone[];
+}
+
+export interface PremiumMilestone {
+  code: string;
+  title: string;
+  threshold_days: number;
+  days: number;
+  earned: boolean;
+}
+
+/** A business's CNPJ data (20270208), from the registry or typed by her. */
+export interface MeiFiscal {
+  cnpj: string;
+  legal_name: string | null;
+  cnae_code: string | null;
+  cnae_text: string | null;
+  opened_on: string | null;
+  is_mei: boolean | null;
+  activities: ("comercio" | "industria" | "servicos")[];
+  source: "typed" | "brasilapi" | "minhareceita" | "cnpja";
+  updated_at: string;
+}
+
+/**
+ * A business's MEI year (20270208): the limit (proportional in the opening
+ * year), revenue so far by competência month by month, and how near the
+ * limit it is. Businesses sharing a CNPJ share the limit.
+ */
+export interface DiaryMei {
+  business_id: string;
+  fiscal: MeiFiscal | null;
+  year: number;
+  today: string;
+  limit_cents: number;
+  proportional: boolean;
+  sales_cents: number;
+  months: { month: number; cents: number }[];
+  shared_businesses: number;
+  level: "ok" | "near" | "over" | "far_over";
+}
+
+export type MeiFiscalInput = Partial<Omit<MeiFiscal, "updated_at">> & { cnpj: string };
+
+/**
  * Her Atestado de engajamento (20270203): building until sixty days of diary,
  * issued at sixty, complete at ninety. An attestation that she kept her diary,
  * never of credit.
@@ -535,12 +601,19 @@ export const diary = {
   statement: (period?: string) => call<MonthStatement>("diary_month_statement", { ...(period ? { p_period: period } : {}), ...biz() }),
   /** Her Atestado de engajamento (20270203): her days, and the chosen business's money since her diary began. */
   attestation: () => call<Attestation>("diary_attestation", biz()),
+  /** The chosen business's MEI year (20270208). Free (D6). */
+  mei: (year?: number) => call<DiaryMei>("diary_mei", { ...(year ? { p_year: year } : {}), ...biz() }),
+  setFiscal: (businessId: string, p: MeiFiscalInput) =>
+    call<DiaryMei>("diary_business_fiscal_set", { p_business_id: businessId, p }),
   monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period, ...biz() }),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents, ...biz() }),
   setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days, ...biz() }),
   setAiReading: (on: boolean) => call<boolean>("diary_ai_reading_set", { p_on: on }),
   readings: (limit = 12) => call<WeekReading[]>("diary_readings", { p_limit: limit }),
   rewards: () => call<DiaryRewards>("diary_rewards"),
+  /** Her Premium and the offer (20270206). */
+  premium: () => call<DiaryPremium>("diary_premium"),
+  startPremiumTrial: () => call<DiaryPremium>("diary_premium_start_trial"),
   setPayout: (destination: string) => call<DiaryRewards>("diary_payout_set", { p_destination: destination }),
   withdrawReward: () => call<DiaryRewards>("diary_reward_withdraw"),
   /** Makes the payout queue move now rather than at the next ten-minute run. Quiet on failure: the cron picks it up. */
@@ -880,6 +953,13 @@ export function diaryErrorText(error: unknown): string {
     ["not_signed_in", { en: "Your session ended. Sign in again.", pt: "Sua sessão terminou. Entre de novo." }],
     ["forbidden", { en: "This e-mail has no access to that.", pt: "Este e-mail não tem acesso a isso." }],
     ["not_enrolled", { en: "Finish your sign-up first.", pt: "Termine o seu cadastro primeiro." }],
+    ["premium_trial_used", { en: "You have already used your free trial.", pt: "Você já usou o seu período grátis." }],
+    ["cnpj_invalid", { en: "This CNPJ is not valid. Check the numbers.", pt: "Este CNPJ não é válido. Confira os números." }],
+    ["cnae_invalid", { en: "The CNAE has seven digits.", pt: "O CNAE tem sete dígitos." }],
+    ["mei_activity_invalid", { en: "Choose what the business does.", pt: "Escolha o que o negócio faz." }],
+    ["mei_opened_in_future", { en: "The opening date cannot be in the future.", pt: "A data de abertura não pode ser no futuro." }],
+    ["mei_year_before_opening", { en: "The business did not exist yet that year.", pt: "O negócio ainda não existia nesse ano." }],
+    ["premium_trial_closed", { en: "The free trial is not open right now.", pt: "O período grátis não está aberto agora." }],
     [/on the day or the day after/, { en: "You can record today or yesterday only.", pt: "Só dá para registrar hoje ou ontem." }],
     [/already has lines/, { en: "This day already has sales or expenses recorded.", pt: "Esse dia já tem vendas ou gastos registrados." }],
     [/nothing to record/, { en: "Add a sale or an expense, or mark the day as quiet.", pt: "Inclua uma venda ou um gasto, ou marque o dia sem movimento." }],
