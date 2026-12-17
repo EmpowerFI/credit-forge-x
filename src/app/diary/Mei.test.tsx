@@ -20,7 +20,7 @@ const fiscal = {
 function show(node: React.ReactNode, m: DiaryMei) {
   vi.spyOn(diary, "mei").mockResolvedValue(m);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={client}>
       <BusinessContext.Provider value={{ all: [business], active: [business], current: business, select: () => undefined }}>
         <MemoryRouter>{node}</MemoryRouter>
@@ -70,6 +70,21 @@ describe("Meu MEI", () => {
     show(<MeiSection />, { ...base, fiscal: { ...fiscal, is_mei: false }, sales_cents: 9000000, level: "over" });
     expect(await screen.findByText(/only for a MEI|é para MEI/)).toBeTruthy();
     expect(screen.queryByText(/up to 20%|até 20%/)).toBeNull();
+  });
+
+  it("shows the tutorial video, with captions and its transcript, to a MEI only", async () => {
+    const { container } = show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" });
+    expect(await screen.findByText(/What the MEI reports are for|Para que servem os relatórios do MEI/)).toBeTruthy();
+    const track = container.querySelector("video track");
+    expect(track?.getAttribute("kind")).toBe("captions");
+    expect(track?.hasAttribute("default")).toBe(true);
+    expect(screen.getByText(/A EmpowerFI nunca envia nada ao governo/)).toBeTruthy();
+  });
+
+  it("no tutorial when the CNPJ is not a MEI", async () => {
+    show(<MeiSection />, { ...base, fiscal: { ...fiscal, is_mei: false }, sales_cents: 0, level: "ok" });
+    await screen.findByText(/only for a MEI|é para MEI/);
+    expect(screen.queryByText(/What the MEI reports are for|Para que servem os relatórios do MEI/)).toBeNull();
   });
 
   it("no limit alert on Today when the CNPJ is not a MEI", async () => {
