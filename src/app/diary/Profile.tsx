@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Bell, ChevronRight, GraduationCap, Languages, Loader2, LogOut, ShieldCheck, Smartphone, Sparkles, Stamp, Store, UserRound,
+  ArrowLeft, Bell, Building2, ChevronRight, GraduationCap, Languages, Loader2, LogOut, ShieldCheck, Smartphone, Sparkles, Stamp, Store, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,7 @@ import { YourData } from "./ImpactChoice";
 import { InstallSteps } from "./Install";
 import { NeedForm } from "./Month";
 import Notifications from "./Notifications";
+import MeiSection from "./Mei";
 import PremiumSection, { premiumVisible, usePremium } from "./Premium";
 import { useInstall } from "./pwa";
 import { useTour } from "./tour-steps";
@@ -41,6 +42,7 @@ type Section = {
 /** Her account, one row per kind of setting, in the order she is likely to need them. */
 const ALL_SECTIONS: Section[] = [
   { slug: "premium", icon: Sparkles, title: { en: "Diário Premium", pt: "Diário Premium" }, hint: { en: "MEI reports, DAS and projections", pt: "Relatórios do MEI, DAS e projeções" } },
+  { slug: "mei", icon: Building2, title: { en: "My MEI", pt: "Meu MEI" }, hint: { en: "CNPJ and the MEI limit", pt: "CNPJ e limite do MEI" } },
   { slug: "dados", icon: UserRound, title: { en: "My details", pt: "Meus dados" }, hint: { en: "Name and e-mail", pt: "Nome e e-mail" } },
   { slug: "atestado", icon: Stamp, title: { en: "Engagement attestation", pt: "Atestado de engajamento" }, hint: { en: "Your days of diary and your business's journey", pt: "Seus dias de diário e a jornada do negócio" } },
   { slug: "negocio", icon: Store, title: { en: "My businesses", pt: "Meus negócios" }, hint: { en: "Businesses, opening days and pay goal", pt: "Negócios, dias de funcionamento e meta" } },
@@ -136,6 +138,8 @@ function SectionBody({ slug, profile, email }: { slug: string; profile: DiaryPro
   switch (slug) {
     case "premium":
       return <PremiumSection />;
+    case "mei":
+      return <MeiSection />;
     case "dados":
       return <Details profile={profile} email={email} />;
     case "negocio":
