@@ -3,6 +3,7 @@ import { Trophy } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { LeaveCampaign, MyRewards, OpenCampaigns, RewardPayout } from "./Campaigns";
+import { PremiumMilestones } from "./Premium";
 import {
   type CampaignReward, ddmm, diary, type DiaryProfile, type HistoryDay, openDaysOf, PROFILE_KEY, progressIcon, rewardMoney,
 } from "./diary";
@@ -153,6 +154,8 @@ export default function Journey() {
           </p>
         </Card>
       )}
+
+      <PremiumMilestones />
 
       <WeekProgress icon={progressIcon(profile.progress_emoji)} openDays={openDaysOf(profile)} today={profile.today} days={week.data ?? []} />
 
