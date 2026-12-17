@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { RewardCard } from "./Campaigns";
 import { AiNotice } from "./BusinessWeek";
 import { ImpactAsk } from "./ImpactChoice";
+import { MeiLimitAlert } from "./Mei";
+import { PremiumOnToday } from "./Premium";
 import { InstallInvite } from "./Install";
 import { MonthCard } from "./Month";
 import { ChallengeCard } from "./Journey";
@@ -322,6 +324,8 @@ function TodayFor({ scope }: { scope: string }) {
 
       <BusinessSwitcher />
 
+      <MeiLimitAlert />
+      <PremiumOnToday today={today} />
       {me.data && <ImpactAsk profile={me.data} />}
       {me.data && !WEEKLY_TIP_PARKED && <AiNotice profile={me.data} />}
 
