@@ -11,7 +11,8 @@ import { businessLabel, useBusiness } from "./businessState";
 import { downloadCsv, periodCsv, periodCsvName } from "./monthCsv";
 
 // Diário Premium, phase 3d (20270211): projections and the export of a
-// period, on "Meu negócio". Without Premium, one card says what they are.
+// period, on "Meu negócio". The period replaces the month's download there;
+// without Premium, one card says what projections are.
 
 const shortMonth = (period: string) => {
   const name = new Date(`${period}-01T12:00:00Z`).toLocaleDateString(tr({ en: "en-GB", pt: "pt-BR" }), { month: "long", timeZone: "UTC" });
@@ -24,27 +25,20 @@ const longMonth = (period: string) => {
 const dayMonth = (iso: string) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString(tr({ en: "en-GB", pt: "pt-BR" }), { day: "numeric", month: "long", timeZone: "UTC" });
 
-/** Projections and the export, or, without Premium, the card that points to it. `months`: hers, newest first. */
-export default function PremiumBusiness({ months }: { months: string[] }) {
+/** Projections, or, without Premium, the card that points to it. */
+export default function PremiumProjections() {
   const { data: p } = usePremium();
   if (!p) return null;
-  if (p.premium) {
-    return (
-      <>
-        <Projections />
-        <PeriodDownload months={months} />
-      </>
-    );
-  }
+  if (p.premium) return <Projections />;
   if (!premiumVisible(p)) return null;
   return (
-    <Card labelledBy="premium-business-title">
-      <CardTitle id="premium-business-title">{tr({ en: "Projections and export", pt: "Projeções e exportação" })}</CardTitle>
+    <Card labelledBy="premium-projection-title">
+      <CardTitle id="premium-projection-title">{tr({ en: "Projections", pt: "Projeções" })}</CardTitle>
       <div className="flex items-start gap-2 text-sm">
         <Lock size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <p>{tr({
-          en: "See where your sales end the year and download many months at once.",
-          pt: "Veja onde seu faturamento chega em dezembro e baixe vários meses de uma vez.",
+          en: "See where your sales end the year and what is coming in the next months.",
+          pt: "Veja onde seu faturamento chega em dezembro e o que vem nos próximos meses.",
         })}</p>
       </div>
       <MoreLink to="/app/diario/perfil/premium">{tr({ en: "See Premium", pt: "Conhecer o Premium" })}</MoreLink>
@@ -158,24 +152,23 @@ function Cash({ d }: { d: Projection }) {
   );
 }
 
-/** Months from one to another in one .csv. */
-function PeriodDownload({ months }: { months: string[] }) {
+/**
+ * The spreadsheet with Premium: from one month to another, in one .csv. It
+ * starts on the month she is looking at, so one tap downloads that month.
+ */
+export function PeriodDownload({ months, initial }: { months: string[]; initial: string }) {
   const { all, current } = useBusiness();
   const id = useId();
   const options = [...months].sort();
-  const newest = options[options.length - 1];
-  const thisYear = newest?.slice(0, 4);
-  const [from, setFrom] = useState(() => options.find((m) => m.startsWith(thisYear ?? "")) ?? newest);
-  const [to, setTo] = useState(newest);
+  const [from, setFrom] = useState(initial);
+  const [to, setTo] = useState(initial);
   const get = useMutation({
     mutationFn: () => diary.periodExport(from, to),
     onSuccess: (x) => downloadCsv(periodCsvName(x.from, x.to, all.length > 1 ? businessLabel(current) : undefined), periodCsv(x)),
   });
-  if (!newest) return null;
   const select = "h-11 w-full rounded-lg border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   return (
-    <Card labelledBy={`${id}-t`}>
-      <CardTitle id={`${id}-t`}>{tr({ en: "Export a period", pt: "Exportar um período" })}</CardTitle>
+    <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
           <label htmlFor={`${id}-f`} className="text-sm font-medium">{tr({ en: "From", pt: "De" })}</label>
@@ -196,6 +189,6 @@ function PeriodDownload({ months }: { months: string[] }) {
         {tr({ en: "Download spreadsheet (.csv)", pt: "Baixar planilha (.csv)" })}
       </Button>
       {get.error && <p role="alert" className="text-sm text-destructive">{diaryErrorText(get.error)}</p>}
-    </Card>
+    </div>
   );
 }

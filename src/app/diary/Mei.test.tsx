@@ -17,14 +17,14 @@ const fiscal = {
   opened_on: "2026-04-10", is_mei: true, activities: ["industria" as const], source: "brasilapi" as const, updated_at: "2026-12-17T12:00:00Z",
 };
 
-function show(node: React.ReactNode, m: DiaryMei) {
+function show(node: React.ReactNode, m: DiaryMei, url = "/") {
   vi.spyOn(diary, "mei").mockResolvedValue(m);
   vi.spyOn(diary, "meiDas").mockRejectedValue(new Error("not in this test"));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <BusinessContext.Provider value={{ all: [business], active: [business], current: business, select: () => undefined }}>
-        <MemoryRouter>{node}</MemoryRouter>
+        <MemoryRouter initialEntries={[url]}>{node}</MemoryRouter>
       </BusinessContext.Provider>
     </QueryClientProvider>,
   );
@@ -52,7 +52,8 @@ describe("Meu MEI", () => {
     vi.spyOn(diary, "mei").mockResolvedValue(after);
     fireEvent.click(screen.getByRole("button", { name: /^(Save|Salvar)$/ }));
     await waitFor(() => expect(saved).toHaveBeenCalledWith("b1", expect.objectContaining({ cnpj: "11222333000181", cnae_code: "1091102", is_mei: true, source: "brasilapi" })));
-    expect(await screen.findByText(/R\$ 6\.750|R\$ 6,750/)).toBeTruthy();
+    expect(await screen.findByText(/Proportional limit|Limite proporcional/)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Overview|Resumo/ }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("refuses a CNPJ with wrong check digits before asking anyone", async () => {
@@ -74,12 +75,34 @@ describe("Meu MEI", () => {
   });
 
   it("shows the tutorial video, with captions and its transcript, to a MEI only", async () => {
-    const { container } = show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" });
+    const { container } = show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" }, "/?aba=declaracoes");
     expect(await screen.findByText(/What the MEI reports are for|Para que servem os relatórios do MEI/)).toBeTruthy();
     const track = container.querySelector("video track");
     expect(track?.getAttribute("kind")).toBe("captions");
     expect(track?.hasAttribute("default")).toBe(true);
     expect(screen.getByText(/A EmpowerFI nunca envia nada ao governo/)).toBeTruthy();
+  });
+
+  it("keeps the tutorial out of the overview, in Declarações", async () => {
+    show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" });
+    expect(await screen.findByRole("tab", { name: /Declarations|Declarações/ })).toBeTruthy();
+    expect(screen.queryByText(/What the MEI reports are for|Para que servem os relatórios do MEI/)).toBeNull();
+    expect(screen.queryByLabelText("CNPJ")).toBeNull();
+  });
+
+  it("Preparar on the overview opens the DASN that is due", async () => {
+    vi.spyOn(diary, "premium").mockResolvedValue({ premium: false, state: "none", offer: { open: false } } as never);
+    vi.spyOn(diary, "meiReportDraft").mockRejectedValue(new Error("not in this test"));
+    vi.spyOn(diary, "meiReports").mockResolvedValue([]);
+    const dasnDraft = vi.spyOn(diary, "dasnDraft").mockRejectedValue(new Error("not in this test"));
+    show(<MeiSection />, { ...base, fiscal: { ...fiscal, opened_on: "2024-02-01" }, year: 2026, today: "2026-12-21", sales_cents: 0, level: "ok" });
+    vi.spyOn(diary, "meiDas").mockResolvedValue({
+      business_id: "b1", cnpj: "11222333000181", today: "2026-12-21", activities: ["industria"], pgmei_url: "#", dasn_url: "#",
+      next: { year: 2026, month: 11, due_on: "2026-12-21", value: null, paid_on: null, reserved_cents: 0, weeks_left: 1, per_week_cents: 0 },
+      overdue: null, dasn: { year: 2025, deadline: "2026-05-31", sent_on: null }, alerts: { enabled: true, has_device: true },
+    } as never);
+    fireEvent.click(await screen.findByRole("button", { name: /Prepare|Preparar/ }));
+    await waitFor(() => expect(dasnDraft).toHaveBeenCalledWith(2025));
   });
 
   it("no tutorial when the CNPJ is not a MEI", async () => {

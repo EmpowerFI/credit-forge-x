@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import PremiumBusiness from "./Projections";
+import PremiumProjections, { PeriodDownload } from "./Projections";
 import * as csv from "./monthCsv";
 import { BusinessContext } from "./businessState";
 import { diary, type DiaryBusiness, type DiaryPremium, type PeriodExport, type Projection } from "./diary";
@@ -28,14 +28,14 @@ const projection = (year: Partial<Projection["year"]> = {}): Projection => ({
   },
 });
 
-function show(on: boolean, p: Projection = projection(), open = true) {
+function show(on: boolean, p: Projection = projection(), open = true, node: React.ReactNode = <PremiumProjections />) {
   vi.spyOn(diary, "premium").mockResolvedValue(premium(on, open));
   const proj = vi.spyOn(diary, "projection").mockResolvedValue(p);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
       <BusinessContext.Provider value={{ all: [business], active: [business], current: business, select: () => undefined }}>
-        <MemoryRouter><PremiumBusiness months={["2027-03", "2027-02", "2027-01", "2026-12"]} /></MemoryRouter>
+        <MemoryRouter>{node}</MemoryRouter>
       </BusinessContext.Provider>
     </QueryClientProvider>,
   );
@@ -71,16 +71,18 @@ describe("Premium on Meu negócio: projections and export", () => {
     expect(screen.getByText("−R$ 1.500,00").className).toContain("text-alert");
   });
 
-  it("downloads the months chosen in one file", async () => {
-    show(true);
-    const file: PeriodExport = { from: "2027-01", to: "2027-03", months: [], lines: [], quiet_days: [] };
+  it("downloads from the month she is looking at, or the months she chooses", async () => {
+    show(true, projection(), true, <PeriodDownload months={["2027-03", "2027-02", "2027-01", "2026-12"]} initial="2027-02" />);
+    const file: PeriodExport = { from: "2027-01", to: "2027-02", months: [], lines: [], quiet_days: [] };
     const get = vi.spyOn(diary, "periodExport").mockResolvedValue(file);
     const down = vi.spyOn(csv, "downloadCsv").mockImplementation(() => undefined);
     const from = await screen.findByLabelText(/^(From|De)$/);
-    expect((from as HTMLSelectElement).value).toBe("2027-01");
+    expect((from as HTMLSelectElement).value).toBe("2027-02");
+    expect((screen.getByLabelText(/^(To|Até)$/) as HTMLSelectElement).value).toBe("2027-02");
+    fireEvent.change(from, { target: { value: "2027-01" } });
     fireEvent.click(screen.getByRole("button", { name: /Download spreadsheet|Baixar planilha/ }));
-    await waitFor(() => expect(get).toHaveBeenCalledWith("2027-01", "2027-03"));
-    await waitFor(() => expect(down).toHaveBeenCalledWith("empowerfi-diario-2027-01-a-2027-03.csv", expect.any(String)));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("2027-01", "2027-02"));
+    await waitFor(() => expect(down).toHaveBeenCalledWith("empowerfi-diario-2027-01-a-2027-02.csv", expect.any(String)));
   });
 
   it("without Premium, one card points to it and nothing is asked of the server", async () => {

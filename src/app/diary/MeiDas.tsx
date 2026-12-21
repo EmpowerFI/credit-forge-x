@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { useBusiness } from "./businessState";
-import { formatCnpj } from "./cnpj";
 import { brl, diary, diaryErrorText, type MeiDas as MeiDasData } from "./diary";
 import { centsOrZero, monthName } from "./MeiReports";
 import { usePremium } from "./Premium";
@@ -39,40 +38,63 @@ function ExternalButton({ href, children }: { href: string; children: React.Reac
   );
 }
 
-export default function MeiDas() {
-  const id = useId();
+/** The DAS and DASN calendar, shared by the pieces below (one request). */
+function useMeiDas() {
   const { current } = useBusiness();
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY(current?.id), queryFn: diary.meiDas, retry: false });
+  const set = (next: MeiDasData) => qc.setQueryData(KEY(current?.id), next);
+  return { q, set, refresh: () => void qc.invalidateQueries({ queryKey: KEY(current?.id) }) };
+}
+
+/** Meu MEI > Resumo: the DAS to pay (and one left unpaid), its reserve, and a nudge when the DASN is due. */
+export default function MeiDas({ onDeclarations }: { onDeclarations?: (dasnYear: number) => void }) {
+  const id = useId();
+  const { q, set } = useMeiDas();
+  const premium = usePremium().data?.premium === true;
+  if (q.isLoading) return <Skeleton className="h-48 w-full rounded-xl" />;
+  if (q.error) {
+    return (
+      <Card>
+        <p role="alert" className="text-sm text-destructive">{diaryErrorText(q.error)}</p>
+        <Button variant="outline" className="h-11" onClick={() => void q.refetch()}>{tr({ en: "Try again", pt: "Tentar de novo" })}</Button>
+      </Card>
+    );
+  }
+  const d = q.data;
+  if (!d) return null;
+  const total = d.next.value?.total_cents;
+  const thisYear = Number(d.today.slice(0, 4));
+  const dasnDue = d.dasn && !d.dasn.sent_on && d.dasn.year < thisYear;
   return (
-    <Card labelledBy={`${id}-t`}>
-      <CardTitle id={`${id}-t`}>{tr({ en: "DAS and DASN", pt: "DAS e DASN" })}</CardTitle>
-      {q.isLoading ? <Skeleton className="h-40 w-full rounded-lg" /> : q.error ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">{diaryErrorText(q.error)}</p>
-          <Button variant="outline" className="h-11" onClick={() => void q.refetch()}>{tr({ en: "Try again", pt: "Tentar de novo" })}</Button>
-        </div>
-      ) : q.data ? <DasBody d={q.data} /> : null}
-    </Card>
+    <>
+      <Card labelledBy={`${id}-t`}>
+        <CardTitle id={`${id}-t`}>{tr({ en: "DAS", pt: "DAS" })}</CardTitle>
+        <NextDas d={d} onSaved={set} />
+      </Card>
+      {total != null && !d.next.paid_on && <Reserve d={d} total={total} premium={premium} onSaved={set} />}
+      {dasnDue && (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm">
+              <span className="font-semibold">{`DASN-SIMEI ${d.dasn!.year}`}</span>
+              {tr({ en: ` · by ${ddmmyyyy(d.dasn!.deadline)}`, pt: ` · até ${ddmmyyyy(d.dasn!.deadline)}` })}
+            </p>
+            {onDeclarations && (
+              <Button variant="outline" className="h-11" onClick={() => onDeclarations(d.dasn!.year)}>{tr({ en: "Prepare", pt: "Preparar" })}</Button>
+            )}
+          </div>
+        </Card>
+      )}
+    </>
   );
 }
 
-function DasBody({ d }: { d: MeiDasData }) {
-  const qc = useQueryClient();
-  const { current } = useBusiness();
-  const premium = usePremium().data?.premium === true;
+function NextDas({ d, onSaved }: { d: MeiDasData; onSaved: (x: MeiDasData) => void }) {
   const [copied, setCopied] = useState(false);
-  const set = (next: MeiDasData) => qc.setQueryData(KEY(current?.id), next);
   const paid = useMutation({
     mutationFn: (p: { year: number; month: number; paid: boolean }) => diary.meiDasPaid(d.business_id, p.year, p.month, p.paid),
-    onSuccess: set,
-  });
-  const sent = useMutation({
-    mutationFn: (p: { year: number; sent: boolean }) => diary.meiDasnSent(d.business_id, p.year, p.sent),
-    onSuccess: set,
-  });
-  const alerts = useMutation({
-    mutationFn: (on: boolean) => diary.setMeiAlerts(on),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY(current?.id) }),
+    onSuccess: onSaved,
   });
   const n = d.next;
   const v = n.value;
@@ -81,21 +103,18 @@ function DasBody({ d }: { d: MeiDasData }) {
       await navigator.clipboard.writeText(d.cnpj);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } catch { /* the CNPJ is shown beside the button: she can type it */ }
+    } catch { /* the CNPJ is in Cadastro: she can type it */ }
   };
-  const err = paid.error ?? sent.error ?? alerts.error;
-  const thisYear = Number(d.today.slice(0, 4));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {d.overdue && (
         <div role="status" className="space-y-2 rounded-lg border border-alert/40 p-3 text-sm">
           <p>
             {tr({
               en: `The DAS of ${monthName(d.overdue.month)} fell due on ${ddmm(d.overdue.due_on)} and is not marked paid.`,
               pt: `O DAS de ${monthName(d.overdue.month)} venceu em ${ddmm(d.overdue.due_on)} e não está marcado como pago.`,
-            })}{" "}
-            {tr({ en: "Late, it is paid with a fine and interest: the PGMEI works them out.", pt: "Em atraso, ele sai com multa e juros: o PGMEI calcula." })}
+            })}
           </p>
           <Button variant="outline" className="h-11" disabled={paid.isPending}
             onClick={() => paid.mutate({ year: d.overdue!.year, month: d.overdue!.month, paid: true })}>
@@ -104,115 +123,108 @@ function DasBody({ d }: { d: MeiDasData }) {
         </div>
       )}
 
-      <section aria-label={tr({ en: "Next DAS", pt: "Próximo DAS" })} className="space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <p className="font-semibold first-letter:uppercase">{tr({ en: `DAS of ${monthName(n.month, n.year)}`, pt: `DAS de ${monthName(n.month, n.year)}` })}</p>
-          {v?.total_cents != null && <p className="text-lg font-semibold tabular-nums">{brl(v.total_cents)}</p>}
-        </div>
-        <p className="text-sm">{tr({ en: "Due ", pt: "Vence em " })}<span className="tabular-nums">{shortDate(n.due_on)}</span></p>
-        {v == null || v.total_cents == null ? (
-          <p className="text-sm text-muted-foreground">
-            {tr({ en: "Mark the CNPJ's activities above to see the value.", pt: "Marque as atividades do CNPJ acima para ver o valor." })}
-          </p>
-        ) : v.estimated && (
-          <p className="text-sm text-muted-foreground">
-            {tr({
-              en: `Estimated with ${v.from_year}'s value: ${v.year}'s is not out yet. The PGMEI shows the exact amount.`,
-              pt: `Estimado com o valor de ${v.from_year}: o de ${v.year} ainda não saiu. O PGMEI mostra o valor exato.`,
-            })}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <p className="font-semibold first-letter:uppercase">{monthName(n.month, n.year)}</p>
+        {v?.total_cents != null && (
+          <p className="text-lg font-semibold tabular-nums">
+            {brl(v.total_cents)}
+            {v.estimated && <span className="ml-1 text-xs font-normal text-muted-foreground">{tr({ en: "(estimate)", pt: "(estimado)" })}</span>}
           </p>
         )}
-        {n.paid_on ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="inline-flex items-center gap-1 text-sm font-semibold text-positive">
-              <CircleCheck size={18} aria-hidden="true" />{tr({ en: `Paid on ${ddmm(n.paid_on)}`, pt: `Pago em ${ddmm(n.paid_on)}` })}
-            </p>
-            <Button variant="ghost" className="h-11" disabled={paid.isPending}
-              onClick={() => paid.mutate({ year: n.year, month: n.month, paid: false })}>
-              {tr({ en: "Unmark", pt: "Desmarcar" })}
+      </div>
+      <p className="text-sm">{tr({ en: "Due ", pt: "Vence em " })}<span className="tabular-nums">{shortDate(n.due_on)}</span></p>
+      {(v == null || v.total_cents == null) && (
+        <p className="text-sm text-muted-foreground">
+          {tr({ en: "Mark the CNPJ's activities in Details to see the value.", pt: "Marque as atividades do CNPJ em Cadastro para ver o valor." })}
+        </p>
+      )}
+      {n.paid_on ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="inline-flex items-center gap-1 text-sm font-semibold text-positive">
+            <CircleCheck size={18} aria-hidden="true" />{tr({ en: `Paid on ${ddmm(n.paid_on)}`, pt: `Pago em ${ddmm(n.paid_on)}` })}
+          </p>
+          <Button variant="ghost" className="h-11" disabled={paid.isPending}
+            onClick={() => paid.mutate({ year: n.year, month: n.month, paid: false })}>
+            {tr({ en: "Unmark", pt: "Desmarcar" })}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            <ExternalButton href={d.pgmei_url}>{tr({ en: "Get the DAS", pt: "Gerar o DAS" })}</ExternalButton>
+            <Button variant="outline" className="h-11 gap-2" onClick={() => void copy()}>
+              <Copy size={16} aria-hidden="true" />
+              {copied ? tr({ en: "Copied", pt: "Copiado" }) : tr({ en: "Copy CNPJ", pt: "Copiar CNPJ" })}
             </Button>
           </div>
-        ) : (
-          <>
-            <div className="flex flex-wrap gap-2">
-              <ExternalButton href={d.pgmei_url}>{tr({ en: "Get the DAS on the PGMEI", pt: "Gerar o DAS no PGMEI" })}</ExternalButton>
-              <Button variant="outline" className="h-11 gap-2" onClick={() => void copy()}>
-                <Copy size={16} aria-hidden="true" />
-                {copied ? tr({ en: "CNPJ copied", pt: "CNPJ copiado" }) : tr({ en: "Copy the CNPJ", pt: "Copiar o CNPJ" })}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {tr({
-                en: `On the PGMEI, type your CNPJ (${formatCnpj(d.cnpj)}), choose ${n.year} and the month, and pay by Pix, boleto or debit.`,
-                pt: `No PGMEI, digite o seu CNPJ (${formatCnpj(d.cnpj)}), escolha ${n.year} e o mês, e pague por Pix, boleto ou débito.`,
-              })}
-            </p>
-            <Button variant="outline" className="h-11 w-full" disabled={paid.isPending}
-              onClick={() => paid.mutate({ year: n.year, month: n.month, paid: true })}>
-              {paid.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-              {tr({ en: "I paid this DAS", pt: "Paguei este DAS" })}
-            </Button>
-          </>
-        )}
-      </section>
-
-      {v?.total_cents != null && !n.paid_on && <Reserve d={d} total={v.total_cents} premium={premium} onSaved={set} />}
-
-      {d.dasn && (
-        <section aria-label="DASN-SIMEI" className="space-y-2 border-t border-border pt-3">
-          <p className="font-semibold">{tr({ en: `DASN-SIMEI ${d.dasn.year}`, pt: `DASN-SIMEI ${d.dasn.year}` })}</p>
-          {d.dasn.sent_on ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="inline-flex items-center gap-1 text-sm font-semibold text-positive">
-                <CircleCheck size={18} aria-hidden="true" />{tr({ en: `Sent on ${ddmm(d.dasn.sent_on)}`, pt: `Enviada em ${ddmm(d.dasn.sent_on)}` })}
-              </p>
-              <Button variant="ghost" className="h-11" disabled={sent.isPending}
-                onClick={() => sent.mutate({ year: d.dasn!.year, sent: false })}>
-                {tr({ en: "Unmark", pt: "Desmarcar" })}
-              </Button>
-            </div>
-          ) : d.dasn.year < thisYear ? (
-            <>
-              <p className="text-sm">
-                {tr({ en: `Send it by ${ddmmyyyy(d.dasn.deadline)}, even with no sales.`, pt: `Envie até ${ddmmyyyy(d.dasn.deadline)}, mesmo sem vendas.` })}{" "}
-                {tr({ en: "The diary prepares the numbers in the DASN card below.", pt: "O diário prepara os números no card da DASN, mais abaixo." })}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <ExternalButton href={d.dasn_url}>{tr({ en: "Send on the government's site", pt: "Enviar no site do governo" })}</ExternalButton>
-                <Button variant="outline" className="h-11" disabled={sent.isPending}
-                  onClick={() => sent.mutate({ year: d.dasn!.year, sent: true })}>
-                  {tr({ en: "I sent it", pt: "Já enviei" })}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {tr({
-                en: `From January, you send ${d.dasn.year}'s, by ${ddmmyyyy(d.dasn.deadline)}.`,
-                pt: `A partir de janeiro, você envia a de ${d.dasn.year}, até ${ddmmyyyy(d.dasn.deadline)}.`,
-              })}
-            </p>
-          )}
-        </section>
+          <Button variant="outline" className="h-11 w-full" disabled={paid.isPending}
+            onClick={() => paid.mutate({ year: n.year, month: n.month, paid: true })}>
+            {paid.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+            {tr({ en: "I paid this DAS", pt: "Paguei este DAS" })}
+          </Button>
+        </>
       )}
-
-      <section aria-label={tr({ en: "Notices", pt: "Avisos" })} className="space-y-1 border-t border-border pt-3">
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" className="h-5 w-5" checked={d.alerts.enabled} disabled={alerts.isPending}
-            onChange={(e) => alerts.mutate(e.target.checked)} />
-          {tr({ en: "Notify me before the DAS and the DASN fall due", pt: "Me avisar antes do DAS e da DASN vencerem" })}
-        </label>
-        {d.alerts.enabled && !d.alerts.has_device && (
-          <p className="text-sm text-muted-foreground">
-            {tr({ en: "Turn on notifications on this phone first.", pt: "Antes, ative as notificações neste celular." })}{" "}
-            <Link to="/app/diario/perfil/lembretes" className="font-semibold text-accent underline-offset-4 hover:underline">
-              {tr({ en: "Reminders", pt: "Lembretes" })}
-            </Link>
-          </p>
-        )}
-      </section>
-      {err && <p role="alert" className="text-sm text-destructive">{diaryErrorText(err)}</p>}
+      {paid.error && <p role="alert" className="text-sm text-destructive">{diaryErrorText(paid.error)}</p>}
     </div>
+  );
+}
+
+/** Meu MEI > Declarações: send the DASN that is due on the government's site, and mark it sent. */
+export function DasnSend({ year }: { year: number }) {
+  const { q, set } = useMeiDas();
+  const d = q.data;
+  const sent = useMutation({
+    mutationFn: (p: { year: number; sent: boolean }) => diary.meiDasnSent(d!.business_id, p.year, p.sent),
+    onSuccess: set,
+  });
+  if (!d?.dasn || d.dasn.year !== year || d.dasn.year >= Number(d.today.slice(0, 4))) return null;
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      {d.dasn.sent_on ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="inline-flex items-center gap-1 text-sm font-semibold text-positive">
+            <CircleCheck size={18} aria-hidden="true" />{tr({ en: `Sent on ${ddmm(d.dasn.sent_on)}`, pt: `Enviada em ${ddmm(d.dasn.sent_on)}` })}
+          </p>
+          <Button variant="ghost" className="h-11" disabled={sent.isPending} onClick={() => sent.mutate({ year, sent: false })}>
+            {tr({ en: "Unmark", pt: "Desmarcar" })}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <ExternalButton href={d.dasn_url}>{tr({ en: "Send on gov.br", pt: "Enviar no gov.br" })}</ExternalButton>
+          <Button variant="outline" className="h-11" disabled={sent.isPending} onClick={() => sent.mutate({ year, sent: true })}>
+            {tr({ en: "I sent it", pt: "Já enviei" })}
+          </Button>
+        </div>
+      )}
+      {sent.error && <p role="alert" className="text-sm text-destructive">{diaryErrorText(sent.error)}</p>}
+    </div>
+  );
+}
+
+/** Meu MEI > Cadastro: the DAS and DASN notices. */
+export function MeiAlertsToggle() {
+  const { q, refresh } = useMeiDas();
+  const alerts = useMutation({ mutationFn: (on: boolean) => diary.setMeiAlerts(on), onSuccess: refresh });
+  const d = q.data;
+  if (!d) return null;
+  return (
+    <Card>
+      <label className="flex min-h-11 items-center gap-3 text-sm">
+        <input type="checkbox" className="h-5 w-5" checked={d.alerts.enabled} disabled={alerts.isPending}
+          onChange={(e) => alerts.mutate(e.target.checked)} />
+        {tr({ en: "Notify me before the DAS and the DASN fall due", pt: "Me avisar antes do DAS e da DASN vencerem" })}
+      </label>
+      {d.alerts.enabled && !d.alerts.has_device && (
+        <p className="text-sm text-muted-foreground">
+          {tr({ en: "Turn on notifications on this phone first.", pt: "Antes, ative as notificações neste celular." })}{" "}
+          <Link to="/app/diario/perfil/lembretes" className="font-semibold text-accent underline-offset-4 hover:underline">
+            {tr({ en: "Reminders", pt: "Lembretes" })}
+          </Link>
+        </p>
+      )}
+      {alerts.error && <p role="alert" className="text-sm text-destructive">{diaryErrorText(alerts.error)}</p>}
+    </Card>
   );
 }
 
@@ -230,8 +242,8 @@ function Reserve({ d, total, premium, onSaved }: { d: MeiDasData; total: number;
   });
   const done = n.reserved_cents >= total;
   return (
-    <section aria-labelledby={`${id}-r`} className="space-y-2 border-t border-border pt-3">
-      <p id={`${id}-r`} className="font-semibold">{tr({ en: "Reserve for the DAS", pt: "Reserva para o DAS" })}</p>
+    <Card labelledBy={`${id}-r`}>
+      <CardTitle id={`${id}-r`}>{tr({ en: "Reserve for the DAS", pt: "Reserva para o DAS" })}</CardTitle>
       {premium ? (
         <>
           <Bar share={n.reserved_cents / total} tone="positive"
@@ -276,6 +288,6 @@ function Reserve({ d, total, premium, onSaved }: { d: MeiDasData; total: number;
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

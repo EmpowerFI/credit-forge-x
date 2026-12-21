@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import MeiDas from "./MeiDas";
+import MeiDas, { DasnSend, MeiAlertsToggle } from "./MeiDas";
 import { BusinessContext } from "./businessState";
 import { diary, type DiaryBusiness, type DiaryPremium, type MeiDas as MeiDasData } from "./diary";
 
@@ -26,14 +26,14 @@ const das = (p: Partial<MeiDasData> = {}, next: Partial<MeiDasData["next"]> = {}
   ...p,
 });
 
-function show(d: MeiDasData, on = false) {
+function show(d: MeiDasData, on = false, node: React.ReactNode = <MeiDas />) {
   vi.spyOn(diary, "premium").mockResolvedValue(premium(on));
   vi.spyOn(diary, "meiDas").mockResolvedValue(d);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <BusinessContext.Provider value={{ all: [business], active: [business], current: business, select: () => undefined }}>
-        <MemoryRouter><MeiDas /></MemoryRouter>
+        <MemoryRouter>{node}</MemoryRouter>
       </BusinessContext.Provider>
     </QueryClientProvider>,
   );
@@ -46,7 +46,7 @@ describe("Meu MEI: DAS and DASN", () => {
     show(das());
     expect(await screen.findByText("R$ 87,05")).toBeTruthy();
     expect(screen.getByText(/21\/12/)).toBeTruthy();
-    const link = screen.getByRole("link", { name: /PGMEI/ });
+    const link = screen.getByRole("link", { name: /Get the DAS|Gerar o DAS/ });
     expect(link.getAttribute("href")).toContain("receita.fazenda.gov.br");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
@@ -62,7 +62,7 @@ describe("Meu MEI: DAS and DASN", () => {
 
   it("says when the value is an estimate", async () => {
     show(das({}, { year: 2027, month: 1, value: { year: 2027, from_year: 2026, estimated: true, inss_cents: 8105, icms_cents: 100, iss_cents: 500, extra_cents: 0, total_cents: 8705 } }));
-    expect(await screen.findByText(/2026's value|valor de 2026/)).toBeTruthy();
+    expect(await screen.findByText(/\((estimate|estimado)\)/)).toBeTruthy();
   });
 
   it("without Premium the reserve is locked", async () => {
@@ -89,15 +89,28 @@ describe("Meu MEI: DAS and DASN", () => {
   });
 
   it("last year's DASN can be sent on the government's site and marked", async () => {
-    show(das());
-    expect(await screen.findByRole("link", { name: /Send on the government|Enviar no site/ })).toBeTruthy();
+    show(das(), false, <DasnSend year={2025} />);
+    expect(await screen.findByRole("link", { name: /Send on gov.br|Enviar no gov.br/ })).toBeTruthy();
     const sent = vi.spyOn(diary, "meiDasnSent").mockResolvedValue(das({ dasn: { year: 2025, deadline: "2026-05-31", sent_on: "2026-12-17" } }));
     fireEvent.click(screen.getByRole("button", { name: /I sent it|Já enviei/ }));
     await waitFor(() => expect(sent).toHaveBeenCalledWith("b1", 2025, true));
   });
 
   it("points to Reminders when no phone is subscribed", async () => {
-    show(das({ alerts: { enabled: true, has_device: false } }));
+    show(das({ alerts: { enabled: true, has_device: false } }), false, <MeiAlertsToggle />);
     expect(await screen.findByRole("link", { name: /Reminders|Lembretes/ })).toBeTruthy();
+  });
+});
+
+describe("Meu MEI: the DASN nudge on the overview", () => {
+  it("shows the DASN due on the overview, with a way to prepare it", async () => {
+    show(das());
+    expect(await screen.findByText("DASN-SIMEI 2025")).toBeTruthy();
+  });
+
+  it("hides it once sent", async () => {
+    show(das({ dasn: { year: 2025, deadline: "2026-05-31", sent_on: "2026-03-01" } }));
+    await screen.findByText("R$ 87,05");
+    expect(screen.queryByText("DASN-SIMEI 2025")).toBeNull();
   });
 });

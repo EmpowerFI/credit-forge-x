@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   brl, diary, diaryErrorText, type DasnDraft, type DiaryMei, type MeiActivity, type MeiReport, type MeiReportDraft, parseReais,
 } from "./diary";
 import { usePremium } from "./Premium";
+import { DasnSend } from "./MeiDas";
 import { Card, CardTitle, MoreLink } from "./ui";
 
 // Diário Premium, phase 3b (20270209, PLAN_PREMIUM.md): the MEI's monthly
@@ -138,12 +139,6 @@ function MonthReportCard({ m, premium }: { m: DiaryMei; premium: boolean }) {
   return (
     <Card labelledBy={`${id}-t`}>
       <CardTitle id={`${id}-t`}>{tr({ en: "Monthly revenue report", pt: "Relatório mensal de receitas brutas" })}</CardTitle>
-      <p className="text-sm text-muted-foreground">
-        {tr({
-          en: "The MEI fills it in every month and keeps it with the month's invoices. The diary brings the sales; you say how much had a nota fiscal.",
-          pt: "O MEI preenche todo mês e guarda junto com as notas do mês. O diário traz as vendas; você diz quanto teve nota fiscal.",
-        })}
-      </p>
       <div className="grid grid-cols-2 gap-3">
         <Select id={`${id}-y`} label={tr({ en: "Year", pt: "Ano" })} value={year} onChange={setYear}
           options={years.map((y) => ({ value: y, label: String(y) }))} />
@@ -198,7 +193,7 @@ function MonthForm({ d, premium }: { d: MeiReportDraft; premium: boolean }) {
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
       <p className="text-sm">
         {tr({ en: "Sales in the diary for ", pt: "Vendas no diário em " })}
-        <span className="capitalize">{monthName(d.month, d.year)}</span>: <strong className="whitespace-nowrap tabular-nums">{brl(d.total_cents)}</strong>
+        <span>{monthName(d.month, d.year)}</span>: <strong className="whitespace-nowrap tabular-nums">{brl(d.total_cents)}</strong>
       </p>
       {d.partial && (
         <p className="text-sm text-muted-foreground">
@@ -271,8 +266,10 @@ function DasnCard({ m, premium }: { m: DiaryMei; premium: boolean }) {
   const { current } = useBusiness();
   const years = yearsOf(m);
   const [ty, tm] = m.today.split("-").map(Number);
-  // Until May the declaration due is last year's.
-  const [year, setYear] = useState(() => (tm <= 5 && years.includes(ty - 1) ? ty - 1 : ty));
+  // The year the overview asked for (?dasn=); else, until May, last year's is the one due.
+  const asked = Number(useSearchParams()[0].get("dasn"));
+  const [year, setYear] = useState(() =>
+    years.includes(asked) ? asked : tm <= 5 && years.includes(ty - 1) ? ty - 1 : ty);
   const draft = useQuery({
     queryKey: ["diary", "history", "dasn-draft", current?.id, year],
     queryFn: () => diary.dasnDraft(year), retry: false,
@@ -280,12 +277,6 @@ function DasnCard({ m, premium }: { m: DiaryMei; premium: boolean }) {
   return (
     <Card labelledBy={`${id}-t`}>
       <CardTitle id={`${id}-t`}>{tr({ en: "Yearly declaration (DASN-SIMEI)", pt: "Declaração anual (DASN-SIMEI)" })}</CardTitle>
-      <p className="text-sm text-muted-foreground">
-        {tr({
-          en: "Every MEI sends it by 31 May with the year before's revenue. The diary prepares the numbers; you check them and send them on the government's site.",
-          pt: "Todo MEI envia até 31 de maio com o faturamento do ano anterior. O diário prepara os números; você confere e envia no site do governo.",
-        })}
-      </p>
       <Select id={`${id}-y`} label={tr({ en: "Year", pt: "Ano" })} value={year} onChange={setYear}
         options={years.map((y) => ({ value: y, label: String(y) }))} />
       {draft.isLoading ? <Skeleton className="h-32 w-full rounded-lg" /> : draft.error ? (
@@ -293,6 +284,7 @@ function DasnCard({ m, premium }: { m: DiaryMei; premium: boolean }) {
       ) : draft.data ? (
         <DasnForm key={`${year}-${draft.data.saved?.generated_at ?? "new"}`} d={draft.data} premium={premium} />
       ) : null}
+      <DasnSend year={year} />
     </Card>
   );
 }
@@ -408,9 +400,6 @@ function MadeReports() {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground">
-        {tr({ en: "They stay here for you to open and print, with or without Premium.", pt: "Eles ficam aqui para você abrir e imprimir, com ou sem Premium." })}
-      </p>
     </Card>
   );
 }

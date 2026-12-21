@@ -1,17 +1,18 @@
 import { useId, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ChevronRight, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { tr } from "../i18n";
 import { BusinessSwitcher } from "./business";
 import { useBusiness } from "./businessState";
 import { type Activity, cnpjValid, CnpjNotFound, formatCnae, formatCnpj, lookupCnpj, onlyDigits } from "./cnpj";
 import { brl, diary, diaryErrorText, type DiaryMei, type MeiFiscalInput } from "./diary";
-import MeiDas from "./MeiDas";
+import MeiDas, { MeiAlertsToggle } from "./MeiDas";
 import MeiReports from "./MeiReports";
 import MeiTutorial from "./MeiTutorial";
 import { Bar, Card, CardTitle } from "./ui";
@@ -63,25 +64,68 @@ export default function MeiSection() {
           <Button variant="outline" className="h-11" onClick={() => void mei.refetch()}>{tr({ en: "Try again", pt: "Tentar de novo" })}</Button>
         </Card>
       ) : mei.data ? (
-        <>
-          {mei.data.fiscal?.is_mei === true && <LimitCard m={mei.data} />}
-          {mei.data.fiscal && mei.data.fiscal.is_mei !== true && (
-            <Card>
-              <p className="text-sm text-muted-foreground">
-                {tr({
-                  en: "The diary tracks the limit only for a MEI. For other company types, talk to your accountant.",
-                  pt: "O controle de limite do diário é para MEI. Para outros enquadramentos, fale com seu contador.",
-                })}
-              </p>
-            </Card>
-          )}
-          <FiscalForm key={`${current.id}-${mei.data.fiscal?.updated_at ?? "new"}`} businessId={current.id} m={mei.data} />
-          {mei.data.fiscal?.is_mei === true && <MeiTutorial />}
-          {mei.data.fiscal?.is_mei === true && <MeiDas />}
-          {mei.data.fiscal?.is_mei === true && <MeiReports m={mei.data} />}
-        </>
+        mei.data.fiscal?.is_mei === true ? <MeiTabs key={current.id} m={mei.data} businessId={current.id} /> : (
+          <>
+            {mei.data.fiscal && (
+              <Card>
+                <p className="text-sm text-muted-foreground">
+                  {tr({
+                    en: "The diary tracks the limit only for a MEI. For other company types, talk to your accountant.",
+                    pt: "O controle de limite do diário é para MEI. Para outros enquadramentos, fale com seu contador.",
+                  })}
+                </p>
+              </Card>
+            )}
+            <FiscalForm key={`${current.id}-${mei.data.fiscal?.updated_at ?? "new"}`} businessId={current.id} m={mei.data} />
+          </>
+        )
       ) : null}
     </div>
+  );
+}
+
+const TABS = [
+  { value: "resumo", label: { en: "Overview", pt: "Resumo" } },
+  { value: "declaracoes", label: { en: "Declarations", pt: "Declarações" } },
+  { value: "cadastro", label: { en: "Details", pt: "Cadastro" } },
+] as const;
+type Tab = (typeof TABS)[number]["value"];
+
+/**
+ * A MEI's page in three tabs, so each screen holds one job: what to watch and
+ * pay now (Resumo), the papers to make (Declarações), and the CNPJ and
+ * notices (Cadastro). The tab lives in the URL (?aba=), so back works.
+ */
+function MeiTabs({ m, businessId }: { m: DiaryMei; businessId: string }) {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("aba");
+  const tab: Tab = TABS.some((t) => t.value === asked) ? (asked as Tab) : "resumo";
+  const go = (t: string, dasn?: number) => {
+    const next = new URLSearchParams(params);
+    if (t === "resumo") next.delete("aba"); else next.set("aba", t);
+    if (dasn) next.set("dasn", String(dasn)); else next.delete("dasn");
+    setParams(next, { replace: true });
+  };
+  return (
+    <Tabs value={tab} onValueChange={(t) => go(t)} className="space-y-4">
+      <TabsList className="grid h-12 w-full grid-cols-3 rounded-xl bg-secondary p-1">
+        {TABS.map((t) => (
+          <TabsTrigger key={t.value} value={t.value} className="h-10 rounded-lg text-sm font-semibold">{tr(t.label)}</TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value="resumo" className="mt-0 space-y-4">
+        <LimitCard m={m} />
+        <MeiDas onDeclarations={(y) => go("declaracoes", y)} />
+      </TabsContent>
+      <TabsContent value="declaracoes" className="mt-0 space-y-4">
+        <MeiTutorial />
+        <MeiReports m={m} />
+      </TabsContent>
+      <TabsContent value="cadastro" className="mt-0 space-y-4">
+        <FiscalForm key={`${businessId}-${m.fiscal?.updated_at ?? "new"}`} businessId={businessId} m={m} />
+        <MeiAlertsToggle />
+      </TabsContent>
+    </Tabs>
   );
 }
 
@@ -131,8 +175,8 @@ function LimitCard({ m }: { m: DiaryMei }) {
       {m.proportional && m.fiscal?.opened_on && (
         <p className="text-sm text-muted-foreground">
           {tr({
-            en: `Opened on ${dateBr(m.fiscal.opened_on)}: this year the limit is R$ 6,750 for each month from the opening.`,
-            pt: `Aberto em ${dateBr(m.fiscal.opened_on)}: neste ano o limite é de R$ 6.750 por mês desde a abertura.`,
+            en: `Proportional limit: opened on ${dateBr(m.fiscal.opened_on)}.`,
+            pt: `Limite proporcional: aberto em ${dateBr(m.fiscal.opened_on)}.`,
           })}
         </p>
       )}
