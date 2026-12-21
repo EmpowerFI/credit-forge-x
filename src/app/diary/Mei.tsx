@@ -92,8 +92,8 @@ const TABS = [
 type Tab = (typeof TABS)[number]["value"];
 
 /**
- * A MEI's page in three tabs, so each screen holds one job: what to watch and
- * pay now (Resumo), the papers to make (Declarações), and the CNPJ and
+ * A MEI's page in three tabs, so each screen holds one job: the video and what to
+ * watch and pay now (Resumo), the papers to make (Declarações), and the CNPJ and
  * notices (Cadastro). The tab lives in the URL (?aba=), so back works.
  */
 function MeiTabs({ m, businessId }: { m: DiaryMei; businessId: string }) {
@@ -114,11 +114,11 @@ function MeiTabs({ m, businessId }: { m: DiaryMei; businessId: string }) {
         ))}
       </TabsList>
       <TabsContent value="resumo" className="mt-0 space-y-4">
+        <MeiTutorial />
         <LimitCard m={m} />
         <MeiDas onDeclarations={(y) => go("declaracoes", y)} />
       </TabsContent>
       <TabsContent value="declaracoes" className="mt-0 space-y-4">
-        <MeiTutorial />
         <MeiReports m={m} />
       </TabsContent>
       <TabsContent value="cadastro" className="mt-0 space-y-4">

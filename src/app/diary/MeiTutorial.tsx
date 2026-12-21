@@ -1,5 +1,6 @@
 import { tr } from "../i18n";
-import { ChevronDown, PlayCircle } from "lucide-react";
+import { useId } from "react";
+import { Card, CardTitle } from "./ui";
 
 // The Meu MEI tutorial (founder, 17/12/2026): a ~2 min motion video, narrated
 // in Portuguese by a local synthetic voice (Piper, pt_BR-faber), on what the
@@ -28,32 +29,26 @@ export const TRANSCRIPT = [
   "O diário prepara os números; quem paga e envia é você, no site oficial. A EmpowerFI nunca envia nada ao governo no seu nome.",
 ];
 
-/** A closed row until she opens it, so the video does not take the screen. */
+/** On top of Resumo, the player in view: the founder wants every MEI to find it (21/12/2026). */
 export default function MeiTutorial() {
+  const id = useId();
   return (
-    <details className="group rounded-xl border border-border bg-card px-4 text-sm">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <PlayCircle size={20} className="shrink-0 text-accent" aria-hidden="true" />
-        <span className="flex-1">{tr({ en: "What the MEI reports are for", pt: "Para que servem os relatórios do MEI" })}</span>
-        <span className="text-xs font-normal text-muted-foreground">{tr({ en: "video · 2 min", pt: "vídeo · 2 min" })}</span>
-        <ChevronDown size={16} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <div className="space-y-2 pb-4">
-        <video className="aspect-square w-full rounded-lg border border-border bg-secondary" controls playsInline preload="none"
-          poster={`${SRC}.jpg`} width={1080} height={1080}
-          aria-label={tr({ en: "Video: what the MEI reports are for", pt: "Vídeo: para que servem os relatórios do MEI" })}>
-          <source src={`${SRC}.mp4`} type="video/mp4" />
-          <track kind="captions" src={`${SRC}.pt.vtt`} srcLang="pt" label="Português" default />
-        </video>
-        <details>
-          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {tr({ en: "Read the transcript (Portuguese)", pt: "Ler o texto do vídeo" })}
-          </summary>
-          <div className="space-y-2 pt-1">
-            {TRANSCRIPT.map((t) => <p key={t}>{t}</p>)}
-          </div>
-        </details>
-      </div>
-    </details>
+    <Card labelledBy={`${id}-t`}>
+      <CardTitle id={`${id}-t`}>{tr({ en: "What the MEI reports are for", pt: "Para que servem os relatórios do MEI" })}</CardTitle>
+      <video className="aspect-square w-full rounded-lg border border-border bg-secondary" controls playsInline preload="none"
+        poster={`${SRC}.jpg`} width={1080} height={1080}
+        aria-label={tr({ en: "Video: what the MEI reports are for", pt: "Vídeo: para que servem os relatórios do MEI" })}>
+        <source src={`${SRC}.mp4`} type="video/mp4" />
+        <track kind="captions" src={`${SRC}.pt.vtt`} srcLang="pt" label="Português" default />
+      </video>
+      <details className="text-sm">
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {tr({ en: "Read the transcript (Portuguese)", pt: "Ler o texto do vídeo" })}
+        </summary>
+        <div className="space-y-2 pt-1">
+          {TRANSCRIPT.map((t) => <p key={t}>{t}</p>)}
+        </div>
+      </details>
+    </Card>
   );
 }

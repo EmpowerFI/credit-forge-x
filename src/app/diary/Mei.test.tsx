@@ -75,7 +75,7 @@ describe("Meu MEI", () => {
   });
 
   it("shows the tutorial video, with captions and its transcript, to a MEI only", async () => {
-    const { container } = show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" }, "/?aba=declaracoes");
+    const { container } = show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" });
     expect(await screen.findByText(/What the MEI reports are for|Para que servem os relatórios do MEI/)).toBeTruthy();
     const track = container.querySelector("video track");
     expect(track?.getAttribute("kind")).toBe("captions");
@@ -83,11 +83,10 @@ describe("Meu MEI", () => {
     expect(screen.getByText(/A EmpowerFI nunca envia nada ao governo/)).toBeTruthy();
   });
 
-  it("keeps the tutorial out of the overview, in Declarações", async () => {
-    show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" });
-    expect(await screen.findByRole("tab", { name: /Declarations|Declarações/ })).toBeTruthy();
+  it("shows the video once, on Resumo, not again in Declarações", async () => {
+    show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" }, "/?aba=declaracoes");
+    expect(await screen.findByRole("tab", { name: /Declarations|Declarações/, selected: true })).toBeTruthy();
     expect(screen.queryByText(/What the MEI reports are for|Para que servem os relatórios do MEI/)).toBeNull();
-    expect(screen.queryByLabelText("CNPJ")).toBeNull();
   });
 
   it("Preparar on the overview opens the DASN that is due", async () => {
