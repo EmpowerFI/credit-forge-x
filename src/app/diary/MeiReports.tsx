@@ -323,11 +323,6 @@ function DasnForm({ d, premium }: { d: DasnDraft; premium: boolean }) {
         <div className="flex justify-between gap-3"><dt>{tr({ en: "Gross revenue in the year", pt: "Receita bruta do ano" })}</dt><dd className="font-semibold tabular-nums">{brl(d.total_cents)}</dd></div>
         <div className="flex justify-between gap-3"><dt>{tr({ en: "Deadline", pt: "Prazo" })}</dt><dd className="tabular-nums">{d.deadline.split("-").reverse().join("/")}</dd></div>
       </dl>
-      {d.partial && (
-        <p className="text-sm text-muted-foreground">
-          {tr({ en: "This year is not over yet: these are the numbers so far.", pt: "Este ano ainda não acabou: estes são os números até agora." })}
-        </p>
-      )}
       {d.saved && (
         <p className="text-sm">
           {stale

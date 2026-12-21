@@ -249,9 +249,6 @@ function Reserve({ d, total, premium, onSaved }: { d: MeiDasData; total: number;
                   pt: `Separe ${brl(n.per_week_cents)} por semana até ${ddmm(n.due_on)}.`,
                 })}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {tr({ en: "No money moves: it is a note of what you put aside.", pt: "Nenhum dinheiro se move: é a anotação do que você guardou." })}
-          </p>
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (cents) save.mutate(1); }}>
             <div className="min-w-32 flex-1 space-y-1">
               <label htmlFor={`${id}-a`} className="text-sm font-medium">{tr({ en: "Amount", pt: "Valor" })}</label>

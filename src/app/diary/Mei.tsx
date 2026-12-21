@@ -158,12 +158,6 @@ function LimitCard({ m }: { m: DiaryMei }) {
           </tbody>
         </table>
       </details>
-      <p className="text-xs text-muted-foreground">
-        {tr({
-          en: "Each sale counts in the month it happened, even when paid in instalments. The figures are the ones you wrote down.",
-          pt: "Cada venda conta no mês em que aconteceu, mesmo parcelada. Os números são os que você anotou.",
-        })}
-      </p>
     </Card>
   );
 }
