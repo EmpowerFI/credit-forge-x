@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { Trophy } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronRight, Trophy } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { LeaveCampaign, MyRewards, OpenCampaigns, RewardPayout } from "./Campaigns";
 import { PremiumMilestones } from "./Premium";
 import {
-  type CampaignReward, ddmm, diary, type DiaryProfile, type HistoryDay, openDaysOf, PROFILE_KEY, progressIcon, rewardMoney,
+  type CampaignReward, ddmm, diary, type DiaryProfile, openDaysOf, PROFILE_KEY, progressIcon, rewardMoney,
 } from "./diary";
 import Sponsors from "./Sponsors";
 import { RewardsWallet } from "./Wallet";
-import { WeekDots, WeekProgress } from "./Week";
-import { Bar, Card, CardTitle, MoreLink } from "./ui";
+import { WeekProgress } from "./Week";
+import { Bar, Card } from "./ui";
 
 /** Her campaign's reward and progress, while she is in a sponsor's campaign. */
 function useCampaignReward(profile: DiaryProfile | undefined) {
@@ -49,48 +50,26 @@ function rewardStatus(r: CampaignReward) {
 }
 
 /**
- * On Hoje: the challenge in one card -- the campaign's progress and reward
- * when she is in one, and always her week -- with the rest a tap away.
+ * On Hoje, while she is in a sponsor's campaign: its progress in one line, a
+ * tap from Desafios, where her week, the reward and the rest live (her
+ * review, 21/12/2026: Hoje had too much on it).
  */
-export function ChallengeCard({ profile, today, days }: { profile: DiaryProfile; today: string; days: HistoryDay[] }) {
-  const { inCampaign, reward: r } = useCampaignReward(profile);
-  const open = useQuery({
-    queryKey: [...PROFILE_KEY, "open-campaigns"], queryFn: diary.openCampaigns, enabled: !inCampaign,
-  });
-  const icon = progressIcon(profile.progress_emoji);
-  const openDays = openDaysOf(profile);
-  const title = inCampaign ? profile.campaign!.name : tr({ en: "Your week", pt: "Sua semana" });
-
+export function ChallengeCard({ profile }: { profile: DiaryProfile }) {
+  const { reward: r } = useCampaignReward(profile);
+  if (!r) return null;
   return (
-    <Card tour="week" labelledBy="challenge-title">
-      <CardTitle id="challenge-title">{title}</CardTitle>
-      {r && (
-        <div className="space-y-2">
-          <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-muted-foreground">{tr({ en: "Your progress", pt: "Seu progresso" })}</span>
-            <span className="font-ui font-semibold tabular-nums">
-              {tr({ en: `${r.kept} of ${r.open_days} days`, pt: `${r.kept} de ${r.open_days} dias` })}
-            </span>
-          </div>
-          <Bar share={share(r)} label={tr({ en: "Days recorded in the campaign", pt: "Dias registrados na campanha" })} />
-        </div>
-      )}
-      <WeekDots icon={icon} today={today} days={days} openDays={openDays} />
-      {r && (
-        <div className="flex items-baseline justify-between gap-3 text-sm">
-          <span className="text-muted-foreground">{tr({ en: "Final reward", pt: "Recompensa final" })}</span>
-          <RewardAmount r={r} />
-        </div>
-      )}
-      {!inCampaign && (open.data?.length ?? 0) > 0 && (
-        <p className="rounded-lg bg-secondary px-3 py-2 text-sm">
-          {tr({ en: "A campaign is open for you to join.", pt: "Tem campanha aberta para você participar." })}
-        </p>
-      )}
-      <MoreLink to="/app/diario/desafios">
-        {inCampaign ? tr({ en: "See my journey", pt: "Ver minha jornada" }) : tr({ en: "See challenges", pt: "Ver desafios" })}
-      </MoreLink>
-    </Card>
+    <Link to="/app/diario/desafios" data-tour="week"
+      className="block space-y-2 rounded-xl border border-border bg-card px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <span className="flex items-center gap-2 text-sm">
+        <Trophy size={16} className="shrink-0 text-gold" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate font-semibold">{profile.campaign!.name}</span>
+        <span className="shrink-0 font-ui font-semibold tabular-nums">
+          {tr({ en: `${r.kept} of ${r.open_days} days`, pt: `${r.kept} de ${r.open_days} dias` })}
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      </span>
+      <Bar share={share(r)} label={tr({ en: "Days recorded in the campaign", pt: "Dias registrados na campanha" })} />
+    </Link>
   );
 }
 

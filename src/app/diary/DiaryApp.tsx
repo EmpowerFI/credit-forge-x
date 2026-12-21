@@ -20,6 +20,7 @@ const Today = lazy(() => import("./Today"));
 const History = lazy(() => import("./History"));
 const Statement = lazy(() => import("./Statement"));
 const Reports = lazy(() => import("./Reports"));
+const ProjectionsPage = lazy(() => import("./Reports").then((m) => ({ default: m.ProjectionsPage })));
 const MeiReportPage = lazy(() => import("./MeiReportPage"));
 const Journey = lazy(() => import("./Journey"));
 const Conexoes = lazy(() => import("./Conexoes"));
@@ -60,6 +61,7 @@ export default function DiaryApp() {
             <Route path="historico" element={<History />} />
             <Route path="extrato" element={<Statement />} />
             <Route path="relatorios" element={<Reports />} />
+            <Route path="relatorios/projecoes" element={<ProjectionsPage />} />
             <Route path="desafios" element={<Journey />} />
             <Route path="conexoes" element={<Conexoes />} />
             <Route path="perfil" element={<Profile />} />

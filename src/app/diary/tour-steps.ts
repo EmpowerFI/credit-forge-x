@@ -26,8 +26,8 @@ const ALL_STEPS: TourStep[] = [
     alt: { en: "The Today screen", pt: "A tela Hoje" },
     title: { en: "Note your day", pt: "Anote o seu dia" },
     body: {
-      en: "Tap Note a sale or expense. No activity? Tap No activity. Served a client who had already paid? Tap Session already paid.",
-      pt: "Toque em Anotar venda ou gasto. Sem movimento? Toque em Não tive movimento. Atendeu cliente que já tinha pago? Toque em Atendimento já pago.",
+      en: "Tap Sale or Expense. No activity? Tap No activity. Served a client who had already paid? Tap Session already paid.",
+      pt: "Toque em Venda ou Gasto. Sem movimento? Toque em Não tive movimento. Atendeu cliente que já tinha pago? Toque em Atendimento já pago.",
     },
   },
   {
@@ -50,7 +50,7 @@ const ALL_STEPS: TourStep[] = [
   },
   {
     image: pic("3b-day"),
-    alt: { en: "The Today in your business card", pt: "O card Hoje no seu negócio" },
+    alt: { en: "The day's sales, expenses and personal spending", pt: "As vendas, os gastos e o gasto pessoal do dia" },
     title: { en: "Business and personal", pt: "Negócio e pessoal" },
     body: {
       en: "Sales and business expenses. Below, your personal spending: business money that went to you or the house.",
@@ -59,11 +59,11 @@ const ALL_STEPS: TourStep[] = [
   },
   {
     image: pic("4-month"),
-    alt: { en: "The Your month card", pt: "O card Seu mês" },
+    alt: { en: "The month in Reports", pt: "O mês em Relatórios" },
     title: { en: "Your month", pt: "Seu mês" },
     body: {
-      en: "What is left before your owner's pay, and how close it is to your goal for the month.",
-      pt: "Quanto sobrou antes do seu pró-labore e o quanto já chegou perto da sua meta do mês.",
+      en: "In Reports: what is left before your owner's pay, and how close it is to your goal for the month.",
+      pt: "Em Relatórios: quanto sobrou antes do seu pró-labore e o quanto já chegou perto da sua meta do mês.",
     },
   },
   {
