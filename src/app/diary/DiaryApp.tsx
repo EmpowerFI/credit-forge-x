@@ -20,6 +20,7 @@ const Today = lazy(() => import("./Today"));
 const History = lazy(() => import("./History"));
 const Statement = lazy(() => import("./Statement"));
 const Reports = lazy(() => import("./Reports"));
+const MeiReportPage = lazy(() => import("./MeiReportPage"));
 const Journey = lazy(() => import("./Journey"));
 const Conexoes = lazy(() => import("./Conexoes"));
 const Profile = lazy(() => import("./Profile"));
@@ -63,6 +64,7 @@ export default function DiaryApp() {
             <Route path="conexoes" element={<Conexoes />} />
             <Route path="perfil" element={<Profile />} />
             <Route path="perfil/:section" element={<Profile />} />
+            <Route path="mei/relatorio/:id" element={<MeiReportPage />} />
             {/* A reminder notification still opens /lembretes. */}
             <Route path="lembretes" element={<Navigate to="/app/diario/perfil/lembretes" replace />} />
             <Route path="patrocinadores" element={<Navigate to="/app/diario/desafios" replace />} />

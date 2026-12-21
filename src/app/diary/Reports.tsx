@@ -7,6 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
+import PremiumProjections, { PeriodDownload } from "./Projections";
+import { usePremium } from "./Premium";
 import { downloadCsv, monthCsv, monthCsvName } from "./monthCsv";
 import { BusinessSwitcher } from "./business";
 import { businessLabel, useBusiness } from "./businessState";
@@ -28,6 +30,7 @@ export default function Reports() {
   // Under ["diary", "history"]: whatever refreshes her days after a record refreshes this too.
   const statement = useQuery({ queryKey: ["diary", "history", "statement", period ?? "now"], queryFn: () => diary.statement(period) });
   const s = statement.data;
+  const premium = usePremium().data?.premium === true;
 
   return (
     <div className="space-y-4">
@@ -64,10 +67,14 @@ export default function Reports() {
               <ChevronDown className={`transition-transform ${detailed ? "rotate-180" : ""}`} aria-hidden="true" />
             </Button>
             {detailed && <div id="statement-detail"><Statement s={s} /></div>}
-            <MonthDownload period={s.period} complete={s.complete} />
+            {premium
+              ? <PeriodDownload key={`${current?.id}-${s.period}`} months={s.months} initial={s.period} />
+              : <MonthDownload period={s.period} complete={s.complete} />}
           </>
         )}
       </section>
+
+      <PremiumProjections />
 
       {!WEEKLY_TIP_PARKED && <AllReadings />}
     </div>
