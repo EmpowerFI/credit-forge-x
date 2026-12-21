@@ -698,6 +698,9 @@ export const diary = {
     call<MeiDas>("diary_mei_dasn_sent", { p_business_id: businessId, p_year: year, p_sent: sent }),
   setMeiAlerts: (on: boolean) => call<null>("diary_mei_alerts_set", { p_enabled: on }),
   monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period, ...biz() }),
+  /** Projections and the export of a period (20270211), Premium. */
+  projection: () => call<Projection>("diary_projection", biz()),
+  periodExport: (from: string, to: string) => call<PeriodExport>("diary_period_export", { p_from: from, p_to: to, ...biz() }),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents, ...biz() }),
   setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days, ...biz() }),
   setAiReading: (on: boolean) => call<boolean>("diary_ai_reading_set", { p_on: on }),
@@ -776,6 +779,53 @@ export interface MonthExport {
   lines?: ExportLine[];
   quiet_days?: string[];
   summary?: MonthStatement;
+}
+
+/** Her year at its pace and the next three months of cash (diary_projection, 20270211). */
+export interface Projection {
+  business_id: string;
+  today: string;
+  is_mei: boolean;
+  year: {
+    status: "ok" | "too_early";
+    year: number;
+    since?: string;
+    sales_cents: number;
+    projected_cents?: number;
+    limit_cents: number | null;
+    crosses_on?: string | null;
+    room_per_month_cents?: number | null;
+    level?: "ok" | "near" | "will_cross" | "over" | null;
+    days?: number;
+  };
+  cash: {
+    history_months: number;
+    usual_in_cents: number;
+    usual_out_cents: number;
+    months: ProjectedMonth[];
+  };
+}
+
+export interface ProjectedMonth {
+  period: string;
+  done_in_cents: number;
+  done_out_cents: number;
+  scheduled_in_cents: number;
+  scheduled_out_cents: number;
+  usual_in_cents: number;
+  usual_out_cents: number;
+  in_cents: number;
+  out_cents: number;
+  balance_cents: number;
+}
+
+/** Months from one to another in one file (diary_period_export, 20270211): every line, each month marked. */
+export interface PeriodExport {
+  from: string;
+  to: string;
+  months: (Omit<MonthExport, "lines" | "quiet_days"> & { summary: MonthStatement })[];
+  lines: ExportLine[];
+  quiet_days: string[];
 }
 
 export interface ExportLine {
@@ -1059,6 +1109,9 @@ export function diaryErrorText(error: unknown): string {
     ["mei_period_before_opening", { en: "The CNPJ did not exist yet then.", pt: "O CNPJ ainda não existia nessa época." }],
     ["dasn_employee_required", { en: "Say whether you had an employee.", pt: "Diga se você teve empregado." }],
     ["mei_report_not_found", { en: "This report was not found.", pt: "Não encontramos este relatório." }],
+    ["period_order", { en: "The first month must come before the last.", pt: "O primeiro mês precisa vir antes do último." }],
+    ["period_too_long", { en: "Choose up to 24 months.", pt: "Escolha até 24 meses." }],
+    ["period_in_the_future", { en: "That month has not come yet.", pt: "Esse mês ainda não chegou." }],
     ["mei_reserve_below_zero", { en: "That is more than you have set aside.", pt: "Isso é mais do que você já separou." }],
     ["mei_reserve_amount_invalid", { en: "Type an amount, like 20,00.", pt: "Digite um valor, como 20,00." }],
     ["mei_year_before_opening", { en: "The business did not exist yet that year.", pt: "O negócio ainda não existia nesse ano." }],

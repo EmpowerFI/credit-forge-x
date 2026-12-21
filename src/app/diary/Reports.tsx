@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
+import PremiumBusiness from "./Projections";
 import { downloadCsv, monthCsv, monthCsvName } from "./monthCsv";
 import { BusinessSwitcher } from "./business";
 import { businessLabel, useBusiness } from "./businessState";
@@ -68,6 +69,8 @@ export default function Reports() {
           </>
         )}
       </section>
+
+      {s && <PremiumBusiness key={current?.id ?? "one"} months={s.months} />}
 
       {!WEEKLY_TIP_PARKED && <AllReadings />}
     </div>

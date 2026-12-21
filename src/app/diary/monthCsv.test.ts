@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setCurrentLocale } from "../i18n";
-import type { MonthExport, MonthStatement } from "./diary";
-import { monthCsv, monthCsvName } from "./monthCsv";
+import type { MonthExport, MonthStatement, PeriodExport } from "./diary";
+import { monthCsv, monthCsvName, periodCsv, periodCsvName } from "./monthCsv";
 
 const summary = {
   period: "2026-11", first_day: "2026-11-01", last_day: "2026-11-30", to: "2026-11-30", complete: true, days_kept: 3,
@@ -72,5 +72,32 @@ describe("monthCsv", () => {
   it("names the file after the month, and the business when there is more than one", () => {
     expect(monthCsvName("2026-11")).toBe("empowerfi-diario-2026-11.csv");
     expect(monthCsvName("2026-11", "Bolos da Cá & Filhas")).toBe("empowerfi-diario-bolos-da-ca-filhas-2026-11.csv");
+  });
+});
+
+describe("periodCsv (Premium)", () => {
+  const { lines, quiet_days, summary: _s, ...nov } = ok;
+  const period: PeriodExport = {
+    from: "2026-11", to: "2026-12",
+    months: [
+      { ...nov, summary },
+      { ...nov, period: "2026-12", status: "not_ended", recorded: 2, summary: { ...summary, period: "2026-12", sales_cents: 1000, expenses_cents: 0, result_cents: 1000 } },
+    ],
+    lines: lines!, quiet_days: quiet_days!,
+  };
+
+  it("has every line, then one row per month marked registered or in progress", () => {
+    setCurrentLocale("pt");
+    const r = rows(periodCsv(period));
+    expect(r[0]).toBe("Diário EmpowerFI · 2026-11 a 2026-12");
+    expect(r[3]).toBe("03/11/2026;Venda;;Pix;1234,56;1;;;Anotada");
+    expect(r[4]).toBe("04/11/2026;Sem movimento;;;;;;;Anotada");
+    expect(r).toContain("2026-11;Registrado;3;1234,56;20,00;1214,56;0,00;50,00;0,00");
+    expect(r).toContain("2026-12;Em andamento;2;10,00;0,00;10,00;0,00;50,00;0,00");
+  });
+
+  it("is named after its months", () => {
+    expect(periodCsvName("2026-01", "2026-12")).toBe("empowerfi-diario-2026-01-a-2026-12.csv");
+    expect(periodCsvName("2026-05", "2026-05", "Bia Bolos")).toBe("empowerfi-diario-bia-bolos-2026-05.csv");
   });
 });
