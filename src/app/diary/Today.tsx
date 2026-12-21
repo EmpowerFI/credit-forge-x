@@ -365,12 +365,8 @@ function TodayFor({ scope }: { scope: string }) {
               : tr({ en: `${noted.length} items noted on this phone`, pt: `${noted.length} itens anotados neste celular` })} />
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Button className="h-16 bg-sales text-lg font-semibold text-white hover:bg-sales/90" onClick={() => openEntry("sale")}>
-            <Plus className="size-5" aria-hidden="true" />{tr({ en: "Sale", pt: "Venda" })}
-          </Button>
-          <Button className="h-16 bg-expense text-lg font-semibold text-white hover:bg-expense/90" onClick={() => openEntry("expense")}>
-            <Minus className="size-5" aria-hidden="true" />{tr({ en: "Expense", pt: "Gasto" })}
-          </Button>
+          <AddButton icon={Plus} label={tr({ en: "Sale", pt: "Venda" })} onClick={() => openEntry("sale")} />
+          <AddButton icon={Minus} label={tr({ en: "Expense", pt: "Gasto" })} onClick={() => openEntry("expense")} />
         </div>
         <div data-tour="quiet" className={`grid gap-2 ${showQuiet ? "grid-cols-2" : ""}`}>
           {showQuiet && (
@@ -506,6 +502,19 @@ function mergeNews(prev: AfterRecord | null, next: AfterRecord): AfterRecord {
 }
 
 /** A choice with an icon in a circle and a title; a count, when there is one. */
+/* The two ways in, in the brand's own colours: navy ground, the mark's gold
+   on the sign. Equal weight, so neither reads as the "right" answer. */
+function AddButton({ icon: Icon, label, onClick }: { icon: typeof Plus; label: string; onClick: () => void }) {
+  return (
+    <Button className="h-16 justify-start gap-3 px-4 text-lg font-semibold" onClick={onClick}>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold text-primary">
+        <Icon className="!size-5" strokeWidth={2.75} aria-hidden="true" />
+      </span>
+      {label}
+    </Button>
+  );
+}
+
 function BigAction({ icon: Icon, title, hint, onClick }: {
   icon: typeof Plus;
   title: string;
