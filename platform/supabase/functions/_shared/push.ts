@@ -34,6 +34,55 @@ export function reminderNotification(kind: ReminderKind, reminderId: string): No
   };
 }
 
+/** The MEI's DAS and DASN notices (20270210). */
+export type MeiAlertKind = "das_soon" | "das_due" | "dasn_soon" | "dasn_due";
+
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+  "novembro", "dezembro"];
+
+/**
+ * A DAS or DASN notice. Like the reminder it carries no amount and no name:
+ * only the month it is about and the due date, which are the same for every
+ * MEI. A tap opens Meu MEI, where the value and the official link are.
+ */
+export function meiAlertNotification(
+  kind: MeiAlertKind, alertId: string, year: number, month: number | null, dueOn: string,
+): Notification {
+  const url = `/app/diario/perfil/mei?aviso=${encodeURIComponent(alertId)}`;
+  const [, mm, dd] = dueOn.split("-");
+  const due = `${dd}/${mm}`;
+  const of = month ? `de ${MONTHS[month - 1]}` : "";
+  switch (kind) {
+    case "das_soon":
+      return {
+        title: `O DAS ${of} vence dia ${due}`,
+        body: "Gere a guia no PGMEI e pague em dia. O valor e o link estão no Meu MEI.",
+        url, tag: "diario-mei-das",
+      };
+    case "das_due":
+      return {
+        title: `Hoje vence o DAS ${of}`,
+        body: "Se já pagou, marque no Meu MEI e este aviso não volta.",
+        url, tag: "diario-mei-das",
+      };
+    case "dasn_soon":
+      return {
+        title: `A DASN-SIMEI de ${year} vence em 31/05`,
+        body: "O diário prepara os números. Confira e envie no gov.br.",
+        url, tag: "diario-mei-dasn",
+      };
+    case "dasn_due":
+      return {
+        title: `Faltam poucos dias para a DASN-SIMEI de ${year}`,
+        body: "O prazo acaba em 31/05. Se já enviou, marque no Meu MEI.",
+        url, tag: "diario-mei-dasn",
+      };
+  }
+}
+
+/** A notice about a due date is no use after it: kept by the push service for up to a day. */
+export const MEI_ALERT_TTL_SECONDS = 24 * 60 * 60;
+
 export function testNotification(): Notification {
   return {
     title: "Notificações ativadas ✅",
