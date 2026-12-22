@@ -455,6 +455,13 @@ function Payments({ p }: { p: DiaryPremium }) {
                   {tr({ en: "Receipt", pt: "Comprovante" })}
                 </a>
               )}
+              {x.invoice?.url ? (
+                <a href={x.invoice.url} target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2">
+                  {tr({ en: "Invoice", pt: "Nota fiscal" })}
+                </a>
+              ) : x.invoice?.number ? (
+                <span className="text-muted-foreground">{tr({ en: "Invoice", pt: "Nota" })} {x.invoice.number}</span>
+              ) : null}
               <span className="font-ui font-semibold tabular-nums">{x.amount_cents != null ? brl(x.amount_cents) : ""}</span>
             </span>
           </li>

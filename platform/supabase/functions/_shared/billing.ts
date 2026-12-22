@@ -19,6 +19,12 @@
 // database applies (public.diary_billing_apply): payment_received,
 // payment_failed, payment_refunded, authorization_active, authorization_ended.
 // Values cross as cents here and as reais (19.9) only at Asaas's door.
+//
+// Notas fiscais (20270215): one per payment received, asked of Asaas with the
+// payment (POST /invoices), so the year's Pix and each month of Pix
+// Automático alike. The service code, its name and the ISS rate are the
+// accountant's, set as Supabase secrets (invoiceConfig); without them no nota
+// is asked for and the payments wait. The simulator authorizes at once.
 
 export type Plan = "monthly" | "annual";
 export type PspName = "asaas" | "simulator";
@@ -59,8 +65,45 @@ export interface Qr {
   expiresAt: string;
 }
 
+/** A nota, as the database keeps it (diary_billing_invoice_update). */
+export type InvoiceStatus = "scheduled" | "authorized" | "error" | "cancelling" | "cancelled" | "cancel_denied";
+
+export interface InvoiceRequest {
+  paymentRef: string;
+  plan: Plan;
+  amountCents: number;
+  startsOn: string | null;
+  paidUntil: string | null;
+  /** São Paulo's today: the nota's date. */
+  today: string;
+}
+
+export interface InvoiceAnswer {
+  ref: string;
+  status: InvoiceStatus;
+  number: string | null;
+  url: string | null;
+  error: string | null;
+}
+
+/** The accountant's choices for Guessanti IT's notas. */
+export interface InvoiceConfig {
+  serviceId: string | null;
+  serviceCode: string | null;
+  serviceName: string;
+  /** ISS rate in percent, e.g. 2 or 2.5. */
+  issPercent: number;
+  note: string;
+}
+
 export interface Psp {
   name: PspName;
+  /** Whether this PSP can ask for notas now (the accountant's settings are in). */
+  invoicesReady: boolean;
+  issueInvoice(r: InvoiceRequest): Promise<InvoiceAnswer>;
+  cancelInvoice(ref: string): Promise<InvoiceAnswer>;
+  /** For the daily reconciliation: a nota whose webhook is late. */
+  invoiceState(ref: string): Promise<InvoiceAnswer | null>;
   ensureCustomer(c: { name: string; email: string | null; document: string; externalRef: string }): Promise<string>;
   monthly(c: Checkout, customerRef: string): Promise<Qr>;
   annual(c: Checkout, customerRef: string): Promise<Qr>;
@@ -188,6 +231,69 @@ export function fromAsaasWebhook(body: any): NeutralEvent {
   return ignored;
 }
 
+// ------------------------------------------------------------------ notas fiscais
+
+/**
+ * The accountant's settings, from Supabase secrets: BILLING_NFSE_SERVICE_ID or
+ * BILLING_NFSE_SERVICE_CODE (as the city's list gives it), BILLING_NFSE_SERVICE_NAME,
+ * BILLING_NFSE_ISS (percent) and, optionally, BILLING_NFSE_NOTE. Incomplete = null.
+ */
+export function invoiceConfig(get: (name: string) => string | undefined): InvoiceConfig | null {
+  const serviceId = get("BILLING_NFSE_SERVICE_ID")?.trim() || null;
+  const serviceCode = get("BILLING_NFSE_SERVICE_CODE")?.trim() || null;
+  const serviceName = get("BILLING_NFSE_SERVICE_NAME")?.trim() || "";
+  const iss = Number((get("BILLING_NFSE_ISS") ?? "").trim().replace(",", "."));
+  if (!(serviceId || serviceCode) || !serviceName || !(get("BILLING_NFSE_ISS") ?? "").trim() || !Number.isFinite(iss) || iss < 0 || iss > 5) {
+    return null;
+  }
+  return { serviceId, serviceCode, serviceName, issPercent: iss, note: get("BILLING_NFSE_NOTE")?.trim() || "Assinatura do Diário Premium." };
+}
+
+const ddmmyyyy = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : null);
+
+/** What the nota says was sold. */
+export function invoiceDescription(r: Pick<InvoiceRequest, "plan" | "startsOn" | "paidUntil">): string {
+  const what = r.plan === "annual" ? "Diário Premium - assinatura anual" : "Diário Premium - assinatura mensal";
+  const from = ddmmyyyy(r.startsOn);
+  const to = ddmmyyyy(r.paidUntil);
+  return from && to ? `${what}, de ${from} a ${to}` : what;
+}
+
+const INVOICE_STATUS: Record<string, InvoiceStatus> = {
+  SCHEDULED: "scheduled",
+  SYNCHRONIZED: "scheduled",
+  AUTHORIZATION_PENDING: "scheduled",
+  AUTHORIZED: "authorized",
+  PROCESSING_CANCELLATION: "cancelling",
+  CANCELED: "cancelled",
+  CANCELLED: "cancelled",
+  CANCELLATION_DENIED: "cancel_denied",
+  ERROR: "error",
+};
+
+/** An Asaas invoice object as an answer; null when its status means nothing to us. */
+// deno-lint-ignore no-explicit-any
+export function fromAsaasInvoice(inv: any): InvoiceAnswer | null {
+  const ref = str(inv?.id);
+  const status = INVOICE_STATUS[str(inv?.status) ?? ""];
+  if (!ref || !status) return null;
+  const url = str(inv?.pdfUrl);
+  return {
+    ref, status,
+    number: inv?.number == null ? null : String(inv.number).slice(0, 60),
+    url: url && url.startsWith("https://") ? url : null,
+    error: status === "error" || status === "cancel_denied" ? (str(inv?.statusDescription) ?? status).slice(0, 300) : null,
+  };
+}
+
+/** An INVOICE_* webhook: the nota and the payment it is for. Null for any other event. */
+// deno-lint-ignore no-explicit-any
+export function fromAsaasInvoiceWebhook(body: any): (InvoiceAnswer & { paymentRef: string | null }) | null {
+  if (!(str(body?.event) ?? "").startsWith("INVOICE_")) return null;
+  const a = fromAsaasInvoice(body?.invoice);
+  return a ? { ...a, paymentRef: str(body?.invoice?.payment) } : null;
+}
+
 /** Equal-time comparison of the webhook token. */
 export function tokenMatches(given: string | null, expected: string): boolean {
   if (!given || given.length !== expected.length) return false;
@@ -211,7 +317,9 @@ export class PspError extends Error {
 
 type Fetch = typeof fetch;
 
-export function asaas(apiKey: string, env: keyof typeof ASAAS_BASE, fetcher: Fetch = fetch): Psp {
+export function asaas(
+  apiKey: string, env: keyof typeof ASAAS_BASE, fetcher: Fetch = fetch, invoices: InvoiceConfig | null = null,
+): Psp {
   const base = ASAAS_BASE[env];
   // deno-lint-ignore no-explicit-any
   async function call(method: string, path: string, body?: unknown): Promise<any> {
@@ -233,8 +341,43 @@ export function asaas(apiKey: string, env: keyof typeof ASAAS_BASE, fetcher: Fet
     return text ? JSON.parse(text) : null;
   }
 
+  const answered = (inv: unknown): InvoiceAnswer => {
+    const a = fromAsaasInvoice(inv);
+    if (!a) throw new PspError(502, "invoice: unexpected answer");
+    return a;
+  };
+
   return {
     name: "asaas",
+    invoicesReady: invoices !== null,
+    async issueInvoice(r) {
+      if (!invoices) throw new PspError(0, "invoice: not configured");
+      // An earlier ask whose answer was lost: that nota, not a second one.
+      const found = await call("GET", `/invoices?payment=${encodeURIComponent(r.paymentRef)}&limit=10`);
+      // deno-lint-ignore no-explicit-any
+      const earlier = found?.data?.find((i: any) => i?.payment === r.paymentRef && i?.status !== "CANCELED" && i?.status !== "ERROR");
+      if (earlier) return answered(earlier);
+      const made = await call("POST", "/invoices", {
+        payment: r.paymentRef,
+        serviceDescription: invoiceDescription(r),
+        observations: invoices.note,
+        value: toReais(r.amountCents),
+        deductions: 0,
+        effectiveDate: r.today,
+        ...(invoices.serviceId ? { municipalServiceId: invoices.serviceId } : { municipalServiceCode: invoices.serviceCode }),
+        municipalServiceName: invoices.serviceName,
+        updatePayment: false,
+        externalReference: r.paymentRef,
+        taxes: { retainIss: false, iss: invoices.issPercent, pis: 0, cofins: 0, csll: 0, inss: 0, ir: 0 },
+      });
+      return answered(made);
+    },
+    async cancelInvoice(ref) {
+      return answered(await call("POST", `/invoices/${encodeURIComponent(ref)}/cancel`, {}));
+    },
+    async invoiceState(ref) {
+      return fromAsaasInvoice(await call("GET", `/invoices/${encodeURIComponent(ref)}`));
+    },
     async ensureCustomer({ name, email, document, externalRef }) {
       // Asaas allows duplicates: look for hers first.
       const found = await call("GET", `/customers?externalReference=${encodeURIComponent(externalRef)}&limit=1`);
@@ -321,6 +464,13 @@ export function simulator(): Psp {
   const ref = (prefix: string) => `sim_${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   return {
     name: "simulator",
+    invoicesReady: true,
+    issueInvoice: () => Promise.resolve({
+      ref: ref("inv"), status: "authorized", number: `SIM-${String(Math.floor(Math.random() * 1e6)).padStart(6, "0")}`,
+      url: null, error: null,
+    }),
+    cancelInvoice: (r) => Promise.resolve({ ref: r, status: "cancelled", number: null, url: null, error: null }),
+    invoiceState: () => Promise.resolve(null),
     ensureCustomer: () => Promise.resolve(ref("cus")),
     monthly: () => Promise.resolve({
       ref: ref("auth"), subscriptionRef: ref("sub"), pixPayload: SIMULATED_PIX,

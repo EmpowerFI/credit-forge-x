@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import PremiumSection, { PremiumMilestones, PremiumOnToday, premiumVisible } from "./Premium";
-import { diary, type DiaryPremium, type PremiumSubscription } from "./diary";
+import { diary, type DiaryPremium, type PremiumPayment, type PremiumSubscription } from "./diary";
 
 const base: DiaryPremium = {
   premium: false, state: "none", until: null, days_left: null, remind: false, trial_used: false,
@@ -198,5 +198,21 @@ describe("Diário Premium, paying (20270212)", () => {
     show(<PremiumSection />, premium({ premium: true, state: "active", until: "2027-02-09", days_left: 20, ...can, subscription: sub }));
     await screen.findByText(/Next charge|Próxima cobrança/);
     expect(screen.queryByText("Simulador (só no dev)")).toBeNull();
+  });
+
+  it("her nota fiscal sits beside the receipt (20270215)", async () => {
+    const paid: PremiumPayment = { plan: "monthly", amount_cents: 1990, due_on: "2027-01-10", paid_on: "2027-01-10", status: "received",
+      starts_on: "2027-01-10", paid_until: "2027-02-09", receipt_url: "https://asaas/r" };
+    show(<PremiumSection />, premium({ premium: true, state: "active", until: "2027-02-09", days_left: 20, ...can,
+      can_subscribe: { monthly: false, annual: false }, subscription: sub,
+      payments: [
+        { ...paid, invoice: { number: "123", url: "https://asaas/nota.pdf" } },
+        { ...paid, paid_on: "2026-12-10", invoice: { number: "SIM-000042", url: null } },
+        { ...paid, paid_on: "2026-11-10", invoice: null },
+      ] }));
+    const link = await screen.findByRole("link", { name: /^(Invoice|Nota fiscal)$/ });
+    expect(link.getAttribute("href")).toBe("https://asaas/nota.pdf");
+    expect(screen.getAllByRole("link", { name: /^(Invoice|Nota fiscal)$/ })).toHaveLength(1);
+    expect(screen.getByText(/SIM-000042/)).toBeTruthy();
   });
 });

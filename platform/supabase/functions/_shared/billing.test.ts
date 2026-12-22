@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import {
-  asaas, asaasTime, type Checkout, fromAsaasWebhook, payerDocument, PspError, SIMULATED_PIX, simulatedEvents, simulator,
-  toCents, toReais, tokenMatches,
+  asaas, asaasTime, type Checkout, fromAsaasInvoice, fromAsaasInvoiceWebhook, fromAsaasWebhook, invoiceConfig,
+  invoiceDescription, payerDocument, PspError, SIMULATED_PIX, simulatedEvents, simulator, toCents, toReais, tokenMatches,
 } from "./billing.ts";
 
 Deno.test("money crosses as cents, and as reais only at Asaas's door", () => {
@@ -171,4 +171,71 @@ Deno.test("the simulator's events follow Asaas's order", () => {
     overdue: { payment_ref: "sim_pay_2", instruction_ref: "i" } });
   assert(Array.isArray(fails));
   assertEquals(fails[0].data.payment_ref, "sim_pay_2", "a retry fails the same charge again");
+});
+
+// ------------------------------------------------------------------ notas fiscais
+
+const NFSE = { serviceId: null, serviceCode: "01.03", serviceName: "Licenciamento de software", issPercent: 2, note: "Assinatura do Diário Premium." };
+
+Deno.test("notas: the accountant's settings, all or nothing", () => {
+  const env = (over: Record<string, string>) => (name: string) =>
+    ({ BILLING_NFSE_SERVICE_CODE: "01.03", BILLING_NFSE_SERVICE_NAME: "Licenciamento de software", BILLING_NFSE_ISS: "2", ...over })[name];
+  assertEquals(invoiceConfig(env({})), NFSE);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "2,5" }))?.issPercent, 2.5);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_SERVICE_CODE: "" })), null);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_SERVICE_NAME: " " })), null);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "" })), null);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "dois" })), null);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "15" })), null, "ISS is 2% to 5%: 15 is a typo");
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_SERVICE_CODE: "", BILLING_NFSE_SERVICE_ID: "123" }))?.serviceId, "123");
+});
+
+Deno.test("notas: what the nota says was sold", () => {
+  assertEquals(invoiceDescription({ plan: "monthly", startsOn: "2027-01-22", paidUntil: "2027-02-21" }),
+    "Diário Premium - assinatura mensal, de 22/01/2027 a 21/02/2027");
+  assertEquals(invoiceDescription({ plan: "annual", startsOn: null, paidUntil: null }), "Diário Premium - assinatura anual");
+});
+
+Deno.test("notas: Asaas's statuses and webhooks", () => {
+  assertEquals(fromAsaasInvoice({ id: "inv_1", status: "AUTHORIZED", number: 123, pdfUrl: "https://asaas/n.pdf" }),
+    { ref: "inv_1", status: "authorized", number: "123", url: "https://asaas/n.pdf", error: null });
+  assertEquals(fromAsaasInvoice({ id: "inv_1", status: "ERROR", statusDescription: "Código de serviço inválido" })?.error,
+    "Código de serviço inválido");
+  assertEquals(fromAsaasInvoice({ id: "inv_1", status: "PROCESSING_CANCELLATION" })?.status, "cancelling");
+  assertEquals(fromAsaasInvoice({ id: "inv_1", status: "CANCELED" })?.status, "cancelled");
+  assertEquals(fromAsaasInvoice({ id: "inv_1", status: "SOMETHING_NEW" }), null);
+  assertEquals(fromAsaasInvoice({ id: "inv_1", status: "AUTHORIZED", pdfUrl: "http://plain" })?.url, null);
+  assertEquals(fromAsaasInvoiceWebhook({ id: "evt", event: "INVOICE_AUTHORIZED", invoice: { id: "inv_1", status: "AUTHORIZED", payment: "pay_1" } })?.paymentRef,
+    "pay_1");
+  assertEquals(fromAsaasInvoiceWebhook({ id: "evt", event: "PAYMENT_RECEIVED", payment: {} }), null);
+});
+
+Deno.test("notas: asked of Asaas with the payment, once", async () => {
+  const r = { paymentRef: "pay_1", plan: "monthly" as const, amountCents: 1990, startsOn: "2027-01-22", paidUntil: "2027-02-21", today: "2027-01-22" };
+  const fresh = recorder({
+    "GET /invoices?payment=pay_1&limit=10": { data: [{ id: "inv_other", payment: "pay_2", status: "AUTHORIZED" }] },
+    "POST /invoices": { id: "inv_1", status: "SCHEDULED" },
+  });
+  const psp = asaas("k", "sandbox", fresh.fetcher, NFSE);
+  assert(psp.invoicesReady);
+  assertEquals(await psp.issueInvoice(r), { ref: "inv_1", status: "scheduled", number: null, url: null, error: null });
+  assertEquals(fresh.calls[1].body, {
+    payment: "pay_1", serviceDescription: "Diário Premium - assinatura mensal, de 22/01/2027 a 21/02/2027",
+    observations: "Assinatura do Diário Premium.", value: 19.9, deductions: 0, effectiveDate: "2027-01-22",
+    municipalServiceCode: "01.03", municipalServiceName: "Licenciamento de software", updatePayment: false,
+    externalReference: "pay_1", taxes: { retainIss: false, iss: 2, pis: 0, cofins: 0, csll: 0, inss: 0, ir: 0 },
+  });
+  const earlier = recorder({ "GET /invoices?payment=pay_1&limit=10": { data: [{ id: "inv_0", payment: "pay_1", status: "SCHEDULED" }] } });
+  assertEquals((await asaas("k", "sandbox", earlier.fetcher, NFSE).issueInvoice(r)).ref, "inv_0", "a lost answer: that nota, not a second");
+  assertEquals(earlier.calls.length, 1);
+  assertEquals(asaas("k", "sandbox", fresh.fetcher).invoicesReady, false, "without the accountant's settings: no nota is asked for");
+  await assertRejects(() => asaas("k", "sandbox", fresh.fetcher).issueInvoice(r), PspError);
+});
+
+Deno.test("notas: the simulator authorizes at once, with no PDF", async () => {
+  const a = await simulator().issueInvoice({ paymentRef: "p", plan: "annual", amountCents: 19900, startsOn: null, paidUntil: null, today: "2027-01-01" });
+  assertEquals(a.status, "authorized");
+  assert(a.number?.startsWith("SIM-"));
+  assertEquals(a.url, null);
+  assertEquals((await simulator().cancelInvoice(a.ref)).status, "cancelled");
 });

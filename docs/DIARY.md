@@ -96,3 +96,23 @@ None goes when she has already paid for what follows, or when Premium is not off
 A Pix Automático authorization carries a fixed amount and Asaas documents no way to change it, so D3 was revised on 22/12/2026: whoever subscribes keeps the price she authorized. A new console price applies to new subscriptions; a year is renewed at the price of the day, shown before she pays. No 30-day notice is needed, because nothing she pays changes without her.
 
 When the monthly price goes down, a renewing monthly subscriber (paid, not failing) sees "Mudar para R$ X por mês" on her subscription. It opens one new Pix: a new authorization at the lower amount, paying the month after the one she has. Once it is paid, `diary_billing_apply` hands back her old authorization (`cancel_authorization`) and `diary-billing` cancels it. If that fails, the daily reconciliation retries it (`switches`). Her 7 days to change her mind stay those of when she first subscribed.
+
+## Notas fiscais (migration `20270215000000`)
+
+Every payment received gets an NFS-e from the Asaas account's company, Guessanti IT. The founder confirmed this on 22/12/2026, after checking with her accountant. This covers the year's Pix and each month of Pix Automático alike.
+
+- **Asking.** `diary-billing` asks Asaas for the nota with the payment (`POST /invoices`) as soon as the payment's webhook is applied. Before asking, it checks whether that payment already has a nota (`GET /invoices?payment=`), so a lost answer never gives her two.
+- **Answer.** The city's answer comes back through the `INVOICE_*` webhooks: the nota's number and PDF. Her Payments list in the diary shows **Nota fiscal** beside **Comprovante**.
+- **Refund.** A refunded payment's nota is cancelled. A nota that was never issued is not needed.
+- **Failures.** A failed ask is retried by the next call or by the daily reconciliation. After 5 failures, the console shows it under `invoice_problems`, with what Asaas said. The reconciliation also asks about notas whose webhook is more than an hour late.
+- **Simulator.** It authorizes at once, with a `SIM-` number and no PDF.
+
+| Piece | Where |
+|---|---|
+| Columns | `diary_billing_payments.invoice_*`. `invoice_status` is `pending`, `scheduled`, `authorized`, `error`, `cancel_pending`, `cancelling`, `cancelled`, `cancel_denied` or `not_needed`. |
+| Trigger | `diary_billing_invoice_due`: a payment received is `pending`; a refunded one is `cancel_pending`, or `not_needed` if no nota was issued. |
+| RPCs (service role) | `diary_billing_invoice_work` (claims items for 10 minutes), `diary_billing_invoice_update` (never steps a nota back), `diary_billing_invoice_failed`. |
+| Secrets (by name) | `BILLING_NFSE_SERVICE_CODE` or `BILLING_NFSE_SERVICE_ID` (the city's service, as the accountant gives it), `BILLING_NFSE_SERVICE_NAME`, `BILLING_NFSE_ISS` (percent, e.g. `2`), `BILLING_NFSE_NOTE` (optional). Without them, Asaas is asked for nothing and the payments wait; the simulator needs none. |
+| Asaas panel | Fiscal settings of the account: municipal inscription, tax regime, and the city's login or digital certificate. Webhook: add the `INVOICE_*` events. |
+
+**Taxes on the nota.** ISS is the rate in `BILLING_NFSE_ISS`, not withheld. PIS, COFINS, CSLL, INSS and IR are 0, as for a Simples Nacional company. If the accountant says Guessanti IT is not in the Simples, `_shared/billing.ts` needs those taxes before going live.

@@ -22,13 +22,17 @@
 //                              customer, the annual Pix and refunds use the real sandbox.
 //   ASAAS_API_KEY, ASAAS_ENV (sandbox | production; default sandbox), ASAAS_WEBHOOK_TOKEN
 //   BILLING_PAYEE_NAME         the name her bank will show (the Asaas account's: Guessanti).
+//   BILLING_NFSE_SERVICE_ID or BILLING_NFSE_SERVICE_CODE, BILLING_NFSE_SERVICE_NAME, BILLING_NFSE_ISS,
+//   BILLING_NFSE_NOTE (optional)   the accountant's settings for Guessanti IT's notas fiscais
+//                              (20270215). Missing: no nota is asked of Asaas; payments wait for them.
 //   DIARY_BILLING_SECRET       the reconciliation's shared secret (vault: diary_billing_secret).
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY from the runtime.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
-  asaas, type Checkout, fromAsaasWebhook, type NeutralEvent, payerDocument, type Plan, type Psp, type PspName, PspError,
-  type Simulation, SIMULATIONS, simulatedEvents, simulator, tokenMatches,
+  asaas, type Checkout, fromAsaasInvoiceWebhook, fromAsaasWebhook, type InvoiceAnswer, invoiceConfig, type NeutralEvent,
+  payerDocument, type Plan, type Psp, type PspName, PspError, type Simulation, SIMULATIONS, simulatedEvents, simulator,
+  tokenMatches,
 } from "../_shared/billing.ts";
 
 const CORS = {
@@ -53,7 +57,10 @@ const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
 const SIM = simulator();
 let real: Psp | null = null;
 function asaasPsp(): Psp {
-  real ??= asaas(env("ASAAS_API_KEY"), Deno.env.get("ASAAS_ENV") === "production" ? "production" : "sandbox");
+  real ??= asaas(
+    env("ASAAS_API_KEY"), Deno.env.get("ASAAS_ENV") === "production" ? "production" : "sandbox", fetch,
+    invoiceConfig((name) => Deno.env.get(name)),
+  );
   return real;
 }
 const configured = (): "asaas" | "simulator" => (Deno.env.get("BILLING_PSP") === "asaas" ? "asaas" : "simulator");
@@ -119,6 +126,78 @@ async function endOldAuthorization(s: { checkout_id: string; psp: string; author
     console.error("diary-billing: old authorization not cancelled yet", e instanceof Error ? e.message : e);
     return false;
   }
+}
+
+// ------------------------------------------------------------------ notas fiscais
+
+const spToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
+
+async function invoiceSaid(psp: PspName, paymentRef: string | null, a: InvoiceAnswer) {
+  const { error } = await db.rpc("diary_billing_invoice_update", {
+    p_psp: psp, p_payment_ref: paymentRef, p_invoice_ref: a.ref, p_status: a.status,
+    p_number: a.number, p_url: a.url, p_error: a.error,
+  });
+  if (error) throw new Error(`invoice update failed: ${error.message}`);
+}
+
+/**
+ * Asks the PSP for the notas the database says are due, and for the
+ * cancellations; with check (the daily reconciliation), also for the state of
+ * notas whose webhook is late. Never throws: what fails waits for the next call.
+ */
+async function invoices(name: PspName, check = false): Promise<{ asked: number; failed: number }> {
+  const tally = { asked: 0, failed: 0 };
+  const psp = pspNamed(name);
+  if (!psp?.invoicesReady) {
+    if (psp) console.log(`diary-billing: notas fiscais are not configured for ${name}; payments wait`);
+    return tally;
+  }
+  const { data, error } = await db.rpc("diary_billing_invoice_work", { p_psp: name, p_check: check });
+  if (error) {
+    console.error("diary-billing: invoice work failed", error.message);
+    return tally;
+  }
+  const work = data as {
+    issue: { payment_ref: string; plan: Plan; amount_cents: number; starts_on: string | null; paid_until: string | null }[];
+    cancel: { payment_ref: string; invoice_ref: string }[];
+    check: { payment_ref: string; invoice_ref: string }[];
+  };
+  const failed = async (paymentRef: string, e: unknown) => {
+    tally.failed++;
+    console.error("diary-billing: nota fiscal", why(e));
+    await db.rpc("diary_billing_invoice_failed", { p_psp: name, p_payment_ref: paymentRef, p_error: why(e) });
+  };
+  for (const x of work.issue) {
+    try {
+      const a = await psp.issueInvoice({
+        paymentRef: x.payment_ref, plan: x.plan, amountCents: x.amount_cents, startsOn: x.starts_on, paidUntil: x.paid_until,
+        today: spToday(),
+      });
+      await invoiceSaid(name, x.payment_ref, a);
+      tally.asked++;
+    } catch (e) {
+      await failed(x.payment_ref, e);
+    }
+  }
+  for (const x of work.cancel) {
+    try {
+      await invoiceSaid(name, x.payment_ref, await psp.cancelInvoice(x.invoice_ref));
+      tally.asked++;
+    } catch (e) {
+      await failed(x.payment_ref, e);
+    }
+  }
+  for (const x of work.check) {
+    try {
+      const a = await psp.invoiceState(x.invoice_ref);
+      if (a) await invoiceSaid(name, x.payment_ref, a);
+    } catch (e) {
+      tally.failed++;
+      console.error("diary-billing: nota fiscal state", why(e));
+    }
+  }
+  return tally;
 }
 
 // ------------------------------------------------------------------ her doors
@@ -249,6 +328,7 @@ async function refund(me: Me): Promise<Response> {
     });
   }
   await apply(psp.name, { eventId: `diary:refund:${t.refund_payment_ref}`, kind: "payment_refunded", data: { payment_ref: t.refund_payment_ref } });
+  await invoices(psp.name);
   return herPremium(me);
 }
 
@@ -279,6 +359,7 @@ async function simulate(me: Me, what: unknown): Promise<Response> {
   });
   if (!Array.isArray(events)) return json(events, 409);
   for (const ev of events) await apply("simulator", ev, { simulated: what });
+  await invoices("simulator");
   return herPremium(me);
 }
 
@@ -294,11 +375,25 @@ async function webhook(req: Request): Promise<Response> {
   } catch {
     return json({ error: "bad_json" }, 400);
   }
+  // A nota fiscal's news: idempotent by itself (the database never steps a nota back).
+  const nota = fromAsaasInvoiceWebhook(body);
+  if (nota) {
+    try {
+      await invoiceSaid("asaas", nota.paymentRef, nota);
+      console.log(`diary-billing: ${String(body?.event)} -> nota ${nota.status}`);
+      return json({ ok: true });
+    } catch (e) {
+      console.error("diary-billing: invoice webhook failed", why(e));
+      return json({ error: "apply_failed" }, 500);
+    }
+  }
   const ev = fromAsaasWebhook(body);
   if (!ev.eventId) return json({ error: "no_event_id" }, 400);
   try {
     const result = await apply("asaas", ev, body);
     console.log(`diary-billing: ${String(body?.event)} -> ${ev.kind}: ${JSON.stringify({ applied: result?.applied, ignored: result?.ignored })}`);
+    // A payment received wants its nota; a refunded one, its nota cancelled.
+    if (result?.applied && (ev.kind === "payment_received" || ev.kind === "payment_refunded")) await invoices("asaas");
     return json({ ok: true });
   } catch (e) {
     // A 5xx makes Asaas send it again; the event was not recorded.
@@ -335,8 +430,9 @@ async function reconcile(): Promise<Response> {
   for (const s of list.switches ?? []) {
     if (!(await endOldAuthorization({ ...s, psp: "asaas" }))) failed++;
   }
-  console.log(`diary-billing: reconciled ${list.authorizations.length + list.checkouts.length}, applied ${applied}, failed ${failed}`);
-  return json({ applied, failed });
+  const notas = await invoices("asaas", true);
+  console.log(`diary-billing: reconciled ${list.authorizations.length + list.checkouts.length}, applied ${applied}, failed ${failed}; notas asked ${notas.asked}, failed ${notas.failed}`);
+  return json({ applied, failed, notas });
 }
 
 // ------------------------------------------------------------------ routing

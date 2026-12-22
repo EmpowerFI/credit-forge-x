@@ -456,6 +456,8 @@ export interface PremiumPayment {
   starts_on: string | null;
   paid_until: string | null;
   receipt_url: string | null;
+  /** Her nota fiscal once the city authorized it (20270215); the simulator's has no PDF. */
+  invoice?: { number: string | null; url: string | null } | null;
 }
 
 /** What the dev simulator can make happen (diary-billing, simulator only). */
