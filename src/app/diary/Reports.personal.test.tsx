@@ -35,6 +35,15 @@ describe("personal spending (category withdrawal)", () => {
     expect(screen.queryByText(/of your sales|das suas vendas/)).toBeNull();
   });
 
+  it("puts the pay goal in the month card: progress once set, a link to set it before", () => {
+    const { unmount } = render(<Summary s={{ ...month, salary_cents: 200000 }} refreshing={false} />);
+    expect(screen.getByText(/80% (of your|da meta de)/)).toBeTruthy();
+    expect(screen.getByText(/(R\$\s?400,00 to go|faltam R\$\s?400,00)/)).toBeTruthy();
+    unmount();
+    render(<Summary s={month} refreshing={false} />);
+    expect(screen.getByText(/Set my pay goal|Definir minha meta/)).toBeTruthy();
+  });
+
   it("stays out of the business's expenses in the detailed report", () => {
     render(<Statement s={month} />);
     expect(screen.getByText(/^(Personal spending|Gasto pessoal)$/)).toBeTruthy();
