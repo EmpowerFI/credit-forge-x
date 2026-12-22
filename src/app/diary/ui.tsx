@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { brl } from "./diary";
-import { tr } from "../i18n";
 
 // The diary's building blocks after the design review of December 2026:
 // serif titles, sans values with tabular figures, cards of 14px corners
@@ -65,25 +64,3 @@ export function MoreLink({ to, children }: { to: string; children: ReactNode }) 
 }
 
 
-/**
- * The two pages under Relatórios, side by side at the top: her business and her
- * MEI. Underlined in gold, so it never reads as the MEI's own tabs below it
- * (founder, 22/12/2026: Meu MEI was too hidden inside the profile).
- */
-export function ReportPages() {
-  const page = (to: string, label: string) => (
-    <NavLink to={to} end
-      className={({ isActive }) =>
-        `flex min-h-11 items-center border-b-2 font-heading text-xl font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-          isActive ? "border-gold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-        }`}>
-      {label}
-    </NavLink>
-  );
-  return (
-    <nav aria-label={tr({ en: "Reports", pt: "Relatórios" })} className="flex gap-6">
-      {page("/app/diario/relatorios", tr({ en: "My business", pt: "Meu negócio" }))}
-      {page("/app/diario/mei", tr({ en: "My MEI", pt: "Meu MEI" }))}
-    </nav>
-  );
-}

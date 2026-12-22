@@ -15,7 +15,7 @@ import { brl, diary, diaryErrorText, type DiaryMei, type MeiFiscalInput } from "
 import MeiDas, { MeiAlertsToggle } from "./MeiDas";
 import MeiReports from "./MeiReports";
 import MeiTutorial from "./MeiTutorial";
-import { Bar, Card, CardTitle, ReportPages } from "./ui";
+import { Bar, Card, CardTitle } from "./ui";
 
 // Meu MEI (20270208, PLAN_PREMIUM.md phase 3a): her business's CNPJ data and
 // the MEI limit. Free (D6). The Premium reports build on what is saved here.
@@ -47,12 +47,11 @@ const dateBr = (iso: string) => {
 };
 
 /** Profile > Meu MEI. */
-/** Meu MEI, beside Meu negócio under Relatórios (founder, 22/12/2026). */
+/** Meu MEI, the fifth tab: most of Premium lives here (founder, 22/12/2026). */
 export function MeiPage() {
   return (
     <div className="space-y-4">
-      <h1 className="sr-only">{tr({ en: "My MEI", pt: "Meu MEI" })}</h1>
-      <ReportPages />
+      <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "My MEI", pt: "Meu MEI" })}</h1>
       <MeiSection />
     </div>
   );

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
-import { Bar, Card, Money, MoreLink, ReportPages } from "./ui";
+import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
 import PremiumProjections, { PeriodDownload } from "./Projections";
 import { premiumVisible, usePremium } from "./Premium";
@@ -35,11 +35,10 @@ export default function Reports() {
 
   return (
     <div className="space-y-4">
-      <h1 className="sr-only">
+      <BusinessSwitcher includeArchived />
+      <h1 className="font-heading text-2xl font-semibold leading-tight">
         {all.length > 1 ? businessLabel(current) : tr({ en: "My business", pt: "Meu negócio" })}
       </h1>
-      <ReportPages />
-      <BusinessSwitcher includeArchived />
       {s && s.months.length > 1 && (
         <div>
           <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>

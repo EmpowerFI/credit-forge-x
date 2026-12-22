@@ -24,6 +24,7 @@ import { NeedForm } from "./Month";
 import Notifications from "./Notifications";
 import { useInstall } from "./pwa";
 import { useTour } from "./tour-steps";
+import { premiumVisible, usePremium } from "./Premium";
 
 const TIMES = Array.from({ length: 33 }, (_, i) => {
   const minutes = 6 * 60 + i * 30; // 06:00 to 22:00, every half hour
@@ -41,6 +42,7 @@ type Section = {
 
 /** Her account, one row per kind of setting, in the order she is likely to need them. */
 const ALL_SECTIONS: Section[] = [
+  { slug: "premium", to: "/app/diario/premium", icon: Sparkles, title: { en: "Diário Premium", pt: "Diário Premium" }, hint: { en: "Your plan", pt: "Seu plano" } },
   { slug: "dados", icon: UserRound, title: { en: "My details", pt: "Meus dados" }, hint: { en: "Name and e-mail", pt: "Nome e e-mail" } },
   { slug: "atestado", icon: Stamp, title: { en: "Engagement attestation", pt: "Atestado de engajamento" }, hint: { en: "Your days of diary and your business's journey", pt: "Seus dias de diário e a jornada do negócio" } },
   { slug: "conexoes", to: "/app/diario/conexoes", icon: Handshake, title: { en: "Connections", pt: "Conexões" }, hint: { en: "Other entrepreneurs who fit your business", pt: "Empreendedoras que combinam com o seu negócio" } },
@@ -83,6 +85,8 @@ export default function Profile() {
   const profile = useProfile();
   const { session } = useDiarySession();
   const sections = SECTIONS.filter((s) => !s.to);
+  // Premium's row shows once it is offered, or once she has had it (20270206).
+  const premium = usePremium();
 
   if (section) {
     const s = sections.find((x) => x.slug === section);
@@ -108,7 +112,7 @@ export default function Profile() {
       </div>
       <nav aria-label={tr({ en: "Profile", pt: "Perfil" })} className="rounded-xl border border-border bg-card">
         <ul className="divide-y divide-border">
-          {SECTIONS.map((s) => (
+          {SECTIONS.filter((s) => s.slug !== "premium" || premiumVisible(premium.data)).map((s) => (
             <li key={s.slug}>
               <Link to={s.to ?? `/app/diario/perfil/${s.slug}`} data-tour={s.slug === "ajuda" ? "tour-link" : s.slug === "lembretes" ? "reminder" : undefined}
                 className="flex min-h-16 items-center gap-3 px-4 py-2 transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring first:rounded-t-xl">

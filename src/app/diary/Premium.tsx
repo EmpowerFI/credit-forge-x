@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Check, ChevronRight, FileText, Gift, Loader2, PiggyBank, Sparkles, TrendingUp, Download } from "lucide-react";
+import { ArrowLeft, CalendarClock, Check, ChevronRight, FileText, Gift, Loader2, PiggyBank, Sparkles, TrendingUp, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
@@ -47,10 +47,19 @@ function priceLine(p: DiaryPremium): string | null {
 }
 
 /** Profile > Diário Premium: what it brings, her trial, her state. */
-/** Diário Premium, its own tab in place of Conexões (founder, 22/12/2026). */
+/** Diário Premium: from her profile, and from every "Conhecer o Premium". */
 export function PremiumPage() {
+  const navigate = useNavigate();
   return (
     <div className="space-y-4">
+      <button type="button" onClick={() => {
+        // Back to where she came from; opened straight from a link, to her profile.
+        if ((window.history.state as { idx?: number } | null)?.idx) navigate(-1); else navigate("/app/diario/perfil");
+      }}
+        className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ArrowLeft size={16} aria-hidden="true" />
+        {tr({ en: "Back", pt: "Voltar" })}
+      </button>
       <h1 className="sr-only">Diário Premium</h1>
       <PremiumSection />
     </div>
@@ -235,7 +244,7 @@ const plusDays = (iso: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** A quiet line on Today that opens the Premium tab. */
+/** A quiet line on Today that opens Diário Premium. */
 function TodayLink({ icon: Icon, strong, children }: { icon: typeof Sparkles; strong?: boolean; children: ReactNode }) {
   return (
     <Link to="/app/diario/premium"
