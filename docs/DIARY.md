@@ -90,3 +90,9 @@ console), cancelled and refunded, before Premium opens to the women.
 | `charge_failed` | once, when a monthly Pix Automático charge fails (grace) |
 
 None goes when she has already paid for what follows, or when Premium is not offered. No price and no name; a tap opens `/app/diario/premium`. No switch of its own: turning the diary's notifications off on her phone stops them. Claimed in `diary_premium_alerts` (one per kind and period), like `diary_mei_alerts`. Nothing new to configure: the push keys and cron are the ones the reminder already uses.
+
+## A new price and who already subscribes (migration `20270214000000`)
+
+A Pix Automático authorization carries a fixed amount and Asaas documents no way to change it, so D3 was revised on 22/12/2026: whoever subscribes keeps the price she authorized. A new console price applies to new subscriptions; a year is renewed at the price of the day, shown before she pays. No 30-day notice is needed, because nothing she pays changes without her.
+
+When the monthly price goes down, a renewing monthly subscriber (paid, not failing) sees "Mudar para R$ X por mês" on her subscription. It opens one new Pix: a new authorization at the lower amount, paying the month after the one she has. Once it is paid, `diary_billing_apply` hands back her old authorization (`cancel_authorization`) and `diary-billing` cancels it. If that fails, the daily reconciliation retries it (`switches`). Her 7 days to change her mind stay those of when she first subscribed.

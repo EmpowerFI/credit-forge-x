@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import PremiumSection, { PremiumMilestones, PremiumOnToday, premiumVisible } from "./Premium";
@@ -145,6 +145,24 @@ describe("Diário Premium, paying (20270212)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^(Cancel|Cancelar)$/ }));
     expect(await screen.findByText(/It does not renew|Não renova/)).toBeTruthy();
     expect(billing).toHaveBeenCalledWith({ action: "cancel" });
+  });
+
+  it("the price went down: she may switch with one new Pix; up, nothing changes", async () => {
+    const active = { premium: true, state: "active" as const, until: "2027-02-09", days_left: 20, plan: "monthly" as const,
+      ...can, has_payer: true, subscription: sub };
+    show(<PremiumSection />, premium({ ...active, offer: { open: true, monthly_cents: 2490, annual_cents: 19900, trial_days: 30 },
+      can_subscribe: { monthly: false, annual: false } }));
+    expect(await screen.findByText(/Next charge on|Próxima cobrança em/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Switch to|Mudar para/ })).toBeNull();
+    cleanup();
+    show(<PremiumSection />, premium({ ...active, offer: { open: true, monthly_cents: 1490, annual_cents: 14900, trial_days: 30 } }));
+    const billing = vi.spyOn(diary, "premiumBilling").mockResolvedValue(premium({ ...active,
+      offer: { open: true, monthly_cents: 1490, annual_cents: 14900, trial_days: 30 },
+      checkout: { id: "c2", plan: "monthly", price_cents: 1490, starts_on: "2027-02-10", paid_until: "2027-03-09",
+        pix_payload: "000201PIX", payee: "Guessanti", expires_at: "2027-01-20T13:30:00Z", simulated: false } }));
+    fireEvent.click(await screen.findByRole("button", { name: /Switch to R\$ 14,90 a month|Mudar para R\$ 14,90 por mês/ }));
+    expect(await screen.findByText(/Charged by Guessanti|Cobrança feita por Guessanti/)).toBeTruthy();
+    expect(billing).toHaveBeenCalledWith({ action: "subscribe", plan: "monthly" });
   });
 
   it("within 7 days, offers the money back", async () => {

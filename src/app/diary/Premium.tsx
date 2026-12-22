@@ -344,6 +344,10 @@ function SubscriptionCard({ p, sub }: { p: DiaryPremium; sub: PremiumSubscriptio
   const plan = `${tr(PLAN_NAME[sub.plan])} · ${brl(sub.price_cents)}`;
   const daysLeft = p.state === "active" ? p.days_left ?? 0 : 0;
   const renewable = !sub.renews && daysLeft <= 30 && canSubscribe(p);
+  // The monthly price went down (20270214): she keeps hers unless she moves, with one new Pix.
+  const lower = p.offer.monthly_cents;
+  const canSwitch = sub.renews && sub.plan === "monthly" && p.state === "active" && !p.checkout
+    && Boolean(p.can_subscribe?.monthly) && lower != null && lower < sub.price_cents;
 
   return (
     <Card labelledBy="premium-sub" className={failed ? "border-2 border-gold/60" : ""}>
@@ -374,6 +378,14 @@ function SubscriptionCard({ p, sub }: { p: DiaryPremium; sub: PremiumSubscriptio
       {renewable && (
         <Subscribe p={p} primary={sub.plan === "annual"}
           label={sub.plan === "annual" ? tr({ en: "Renew Premium", pt: "Renovar o Premium" }) : tr({ en: "Subscribe again", pt: "Assinar de novo" })} />
+      )}
+
+      {canSwitch && lower != null && (
+        <Button className="min-h-11 w-full" disabled={run.isPending}
+          onClick={() => run.mutate({ action: "subscribe", plan: "monthly" })}>
+          {run.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {tr({ en: `Switch to ${brl(lower)} a month`, pt: `Mudar para ${brl(lower)} por mês` })}
+        </Button>
       )}
 
       {confirm ? (

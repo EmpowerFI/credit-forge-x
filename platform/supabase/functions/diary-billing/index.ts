@@ -79,7 +79,12 @@ async function apply(psp: PspName, ev: NeutralEvent, body: unknown = {}) {
     p_psp: psp, p_event_id: ev.eventId, p_kind: ev.kind, p_data: ev.data, p_body: body,
   });
   if (error) throw new Error(`apply failed: ${error.message}`);
-  const result = data as { retry?: { instruction_ref: string; due_on: string } | null; applied?: string; ignored?: string };
+  const result = data as {
+    retry?: { instruction_ref: string; due_on: string } | null;
+    cancel_authorization?: { checkout_id: string; psp: string; authorization_ref: string } | null;
+    applied?: string;
+    ignored?: string;
+  };
   // A failed monthly charge: ask for the next attempt the database chose.
   if (result?.retry) {
     try {
@@ -88,7 +93,32 @@ async function apply(psp: PspName, ev: NeutralEvent, body: unknown = {}) {
       console.error("diary-billing: retry request failed", e instanceof Error ? e.message : e);
     }
   }
+  // She moved to a lower price and paid it: her old authorization must not charge again.
+  if (result?.cancel_authorization) await endOldAuthorization(result.cancel_authorization);
   return result;
+}
+
+/**
+ * Cancels the authorization a lower price replaced. A failure is retried by
+ * the daily reconciliation (diary_billing_reconcile_list.switches).
+ */
+async function endOldAuthorization(s: { checkout_id: string; psp: string; authorization_ref: string }): Promise<boolean> {
+  const psp = pspNamed(s.psp);
+  if (!psp) return false;
+  try {
+    try {
+      await psp.cancelAuthorization(s.authorization_ref);
+    } catch (e) {
+      // Already ended (she cancelled it in her bank, or an earlier try went through): done all the same.
+      if ((await psp.authorizationState(s.authorization_ref))?.kind !== "authorization_ended") throw e;
+    }
+    const { error } = await db.rpc("diary_billing_switch_done", { p_checkout_id: s.checkout_id });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (e) {
+    console.error("diary-billing: old authorization not cancelled yet", e instanceof Error ? e.message : e);
+    return false;
+  }
 }
 
 // ------------------------------------------------------------------ her doors
@@ -282,7 +312,11 @@ async function reconcile(): Promise<Response> {
   const psp = asaasPsp();
   const { data, error } = await db.rpc("diary_billing_reconcile_list", { p_psp: "asaas" });
   if (error) return json({ error: "list_failed" }, 500);
-  const list = data as { authorizations: string[]; checkouts: { id: string; plan: Plan; psp_ref: string }[] };
+  const list = data as {
+    authorizations: string[];
+    checkouts: { id: string; plan: Plan; psp_ref: string }[];
+    switches?: { checkout_id: string; authorization_ref: string }[];
+  };
   let applied = 0;
   let failed = 0;
   const one = async (ask: () => Promise<NeutralEvent | null>) => {
@@ -297,6 +331,9 @@ async function reconcile(): Promise<Response> {
   for (const ref of list.authorizations) await one(() => psp.authorizationState(ref));
   for (const c of list.checkouts) {
     await one(() => (c.plan === "annual" ? psp.paymentState(c.psp_ref, c.id) : psp.authorizationState(c.psp_ref)));
+  }
+  for (const s of list.switches ?? []) {
+    if (!(await endOldAuthorization({ ...s, psp: "asaas" }))) failed++;
   }
   console.log(`diary-billing: reconciled ${list.authorizations.length + list.checkouts.length}, applied ${applied}, failed ${failed}`);
   return json({ applied, failed });
