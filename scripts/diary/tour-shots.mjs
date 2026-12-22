@@ -34,6 +34,10 @@ const history = [
 ];
 const month = { period: "2026-11", first_day: "2026-11-01", today: TODAY, sales_cents: 312_000, expenses_cents: 118_000, profit_cents: 194_000,
   taken_home_cents: 0, days_kept: 3, monthly_need_cents: 150_000 };
+const statement = { period: "2026-11", first_day: "2026-11-01", last_day: "2026-11-30", to: TODAY, complete: false, days_kept: 3,
+  sales_cents: 312_000, sales_by_method: { pix: 312_000 }, expenses_by_category: [{ category: "stock", group: "cogs", cents: 118_000 }],
+  expenses_cents: 118_000, result_cents: 194_000, salary_cents: 150_000, profit_cents: null, taken_home_cents: 0,
+  receivable_cents: 0, payable_cents: 0, sold_on_terms: null, bought_on_terms: null, months: ["2026-11"] };
 const figures = { sales_cents: 124_000, expenses_cents: 61_000, result_cents: 63_000, pay_cents: null, profit_cents: null };
 const readings = (pt) => [{ week_start: "2026-10-26", source: "model", days_kept: 5, open_days: 6, figures, completed_at: "2026-11-02T10:00:00Z", report: pt
   ? { summary: "Na semana, as vendas foram de R$ 1.240,00 e os gastos do negócio, R$ 610,00. Sobraram R$ 630,00.",
@@ -77,7 +81,7 @@ async function open(locale, path, { withPending = false, campaign = false, today
     if (list) localStorage.setItem(`empowerfi-diary-pending:${p}`, JSON.stringify(list));
   }, [session, TODAY, withPending ? pending : null]);
   const answer = { diary_profile: campaign ? inCampaign : profile, diary_history: today ? withToday : history,
-    diary_campaign_reward: campaign ? campaignReward : null, diary_contavc_get: null, diary_record: {}, diary_month: month, diary_readings: readings(pt), diary_campaigns: [], diary_open_campaigns: [], diary_sponsors: sponsors, diary_partners: [] };
+    diary_campaign_reward: campaign ? campaignReward : null, diary_contavc_get: null, diary_record: {}, diary_month: month, diary_month_statement: statement, diary_readings: readings(pt), diary_campaigns: [], diary_open_campaigns: [], diary_sponsors: sponsors, diary_partners: [] };
   await ctx.route("**/rest/v1/rpc/**", (route) => {
     const fn = route.request().url().split("/rpc/")[1].split("?")[0];
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answer[fn] ?? null) });
@@ -120,7 +124,6 @@ for (const [locale, lang] of [["pt-BR", "pt"], ["en-GB", "en"]]) {
 
   let { page, ctx } = await open(locale, "/app/diario");
   await strip(page, f("1-today"), "header", "[data-tour=quiet]", 0);
-  await strip(page, f("4-month"), "[data-tour=month]", "[data-tour=month]");
   // The tab bar is fixed to the screen: hide it for the shot.
   await page.addStyleTag({ content: "nav[aria-label='EmpowerFI Diário'] { display: none !important; }" });
   // The weekly tip is parked (WEEKLY_TIP_PARKED): its card is gone, so its picture is kept as it was.
@@ -148,6 +151,10 @@ for (const [locale, lang] of [["pt-BR", "pt"], ["en-GB", "en"]]) {
   await page.locator("[data-tour=summary]").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(200);
   await strip(page, f("3b-day"), "[data-tour=summary]", "[data-tour=summary] .grid");
+  await ctx.close();
+
+  ({ page, ctx } = await open(locale, "/app/diario/relatorios"));
+  await strip(page, f("4-month"), "[data-tour=month]", "[data-tour=month]");
   await ctx.close();
 
   ({ page, ctx } = await open(locale, "/app/diario/desafios", { campaign: true }));
