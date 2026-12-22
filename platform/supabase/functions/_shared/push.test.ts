@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  decodeVapidKeys, isPushService, meiAlertNotification, outcomeOf, reminderNotification, testNotification,
+  decodeVapidKeys, isPushService, meiAlertNotification, outcomeOf, premiumAlertNotification, reminderNotification,
+  testNotification,
 } from "./push.ts";
 
 Deno.test("a reminder carries no figure, and its tap opens the diary with its id", () => {
@@ -62,5 +63,18 @@ Deno.test("a MEI notice names the month and the due date, never an amount, and o
     const n = meiAlertNotification(kind, "x", 2026, kind.startsWith("das_") ? 11 : null, "2026-12-21");
     assert(!/R\$/.test(n.title + n.body), `no amount in: ${n.title} ${n.body}`);
     assert(n.tag.startsWith("diario-mei-"));
+  }
+});
+
+Deno.test("a Premium notice names the day it ends, never a price, and opens the Premium page", () => {
+  const soon = premiumAlertNotification("trial_soon", "p1", "2027-03-30");
+  assertEquals(soon.title, "Seu Premium grátis vai até 30/03");
+  assertEquals(soon.url, "/app/diario/premium?aviso=p1");
+  assertEquals(premiumAlertNotification("annual_soon", "p2", "2027-03-30").title, "Seu Premium anual vai até 30/03");
+  for (const kind of ["trial_soon", "trial_last", "comp_soon", "comp_last", "annual_soon", "annual_last", "charge_failed"] as const) {
+    const n = premiumAlertNotification(kind, "x", "2027-03-30");
+    assert(!/R\$|\d+,\d\d/.test(n.title + n.body), `no price in: ${n.title} ${n.body}`);
+    assertEquals(n.tag, "diario-premium");
+    assert(n.title.length <= 60, `short enough for a lock screen: ${n.title}`);
   }
 });

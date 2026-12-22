@@ -77,3 +77,16 @@ sandbox with `BILLING_MONTHLY_SIMULATED=true`. After her sign-off on dev, one
 real monthly subscription at R$ 1 on her own account (price set in the
 console), cancelled and refunded, before Premium opens to the women.
 
+
+## Premium notices on her phone (migration `20270213000000`)
+
+`diary-push` sends them in its fifteen-minute run, after the MEI notices, from 9h in her time zone. At most two for each end of a period, decided 22/12/2026:
+
+| Notice | When |
+|---|---|
+| `trial_soon`, `trial_last` | 7 to 2 days before her free trial ends; its last day |
+| `comp_soon`, `comp_last` | the same for a comp |
+| `annual_soon`, `annual_last` | 30 to 2 days before her paid year ends; its last day |
+| `charge_failed` | once, when a monthly Pix Automático charge fails (grace) |
+
+None goes when she has already paid for what follows, or when Premium is not offered. No price and no name; a tap opens `/app/diario/premium`. No switch of its own: turning the diary's notifications off on her phone stops them. Claimed in `diary_premium_alerts` (one per kind and period), like `diary_mei_alerts`. Nothing new to configure: the push keys and cron are the ones the reminder already uses.

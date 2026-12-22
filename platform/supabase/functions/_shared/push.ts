@@ -83,6 +83,41 @@ export function meiAlertNotification(
 /** A notice about a due date is no use after it: kept by the push service for up to a day. */
 export const MEI_ALERT_TTL_SECONDS = 24 * 60 * 60;
 
+/** The Premium notices (20270213). */
+export type PremiumAlertKind =
+  | "trial_soon" | "trial_last" | "comp_soon" | "comp_last" | "annual_soon" | "annual_last" | "charge_failed";
+
+/**
+ * A notice about her Premium. No price and no name, like every notification:
+ * only the day her period ends. A tap opens the Premium page, where she
+ * subscribes or renews with a Pix.
+ */
+export function premiumAlertNotification(kind: PremiumAlertKind, alertId: string, endsOn: string): Notification {
+  const url = `/app/diario/premium?aviso=${encodeURIComponent(alertId)}`;
+  const [, mm, dd] = endsOn.split("-");
+  const day = `${dd}/${mm}`;
+  const tag = "diario-premium";
+  switch (kind) {
+    case "trial_soon":
+      return { title: `Seu Premium grátis vai até ${day}`, body: "Assine para continuar com o Meu MEI completo.", url, tag };
+    case "trial_last":
+      return { title: "Hoje é o último dia do Premium grátis", body: "Assine com um Pix para não parar amanhã.", url, tag };
+    case "comp_soon":
+      return { title: `Seu Premium de presente vai até ${day}`, body: "Assine para continuar com o Meu MEI completo.", url, tag };
+    case "comp_last":
+      return { title: "Hoje é o último dia do seu Premium de presente", body: "Assine com um Pix para não parar amanhã.", url, tag };
+    case "annual_soon":
+      return { title: `Seu Premium anual vai até ${day}`, body: "Renove com um Pix. Você não perde nenhum dia.", url, tag };
+    case "annual_last":
+      return { title: "Hoje é o último dia do seu Premium anual", body: "Renove com um Pix para não parar amanhã.", url, tag };
+    case "charge_failed":
+      return { title: "O Pix do Premium não passou", body: "Deixe o valor na conta: o banco tenta de novo nos próximos dias.", url, tag };
+  }
+}
+
+/** A notice about today is no use tomorrow. */
+export const PREMIUM_ALERT_TTL_SECONDS = 24 * 60 * 60;
+
 export function testNotification(): Notification {
   return {
     title: "Notificações ativadas ✅",
