@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { EyeOff, Flag, Loader2, MapPin, MessageCircle, Pencil } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, EyeOff, Flag, Loader2, MapPin, MessageCircle, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,8 +32,13 @@ export default function Conexoes() {
   const failed = options.error ?? profile.error;
   return (
     <div className="space-y-4">
-      <BusinessSwitcher />
+      <Link to="/app/diario/perfil"
+        className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ArrowLeft size={16} aria-hidden="true" />
+        {tr({ en: "Profile", pt: "Perfil" })}
+      </Link>
       <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "Connections", pt: "Conexões" })}</h1>
+      <BusinessSwitcher />
       {failed ? (
         <p role="alert" className="text-sm text-destructive">{diaryErrorText(failed)}</p>
       ) : !p || !options.data ? (

@@ -464,6 +464,11 @@ verify_jwt = false
 [functions.diary-push]
 verify_jwt = false
 
+# Asaas calls its webhook (asaas-access-token) and pg_cron the reconciliation
+# (x-diary-billing-secret): neither signs in. Her own calls are verified in the function.
+[functions.diary-billing]
+verify_jwt = false
+
 # Called by whatsapp-webhook with the service role key, which is not a JWT
 # the gateway can check. The function compares it itself, in constant time:
 # every new month it is asked about costs a model call.

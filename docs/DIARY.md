@@ -47,10 +47,52 @@ The diary is the entrepreneur's daily financial record. It is free, on the web a
 |---|---|
 | Screens | `src/app/diary/` (`DiaryApp.tsx` holds the routes and the tab bar) |
 | Calls | `src/app/diary/diary.ts`: one function per `diary_*` database function (`diary_profile`, `diary_record`, `diary_history`, `diary_month`, `diary_monthly_need_set`, `diary_readings`, `diary_sponsors`, `diary_attestation`, `diary_match_*`, …) |
-| Edge Functions | `diary-speak` (voice into a draft; used only by the Seeker build since voice left the web diary), `statement-pdf` (a masked PDF statement's text into lines), `diary-reading` (the tip of the week, parked), `diary-push` (reminders, by pg_cron every fifteen minutes) |
+| Edge Functions | `diary-speak` (voice into a draft; used only by the Seeker build since voice left the web diary), `statement-pdf` (a masked PDF statement's text into lines), `diary-reading` (the tip of the week, parked), `diary-push` (reminders, by pg_cron every fifteen minutes), `diary-billing` (Premium payments: QR code, cancel, refund, Asaas webhook, daily reconciliation) |
 | Push keys | `scripts/diary/generate-push-keys.mts`, once per environment. Never regenerate them: every phone's subscription would stop. |
 | Tests | `src/app/diary/diary.test.ts`; the database functions in the migrations' pgTAP suite |
 
 ## Where a day's figures come from (since 19 November 2026, migration `20270113000000`)
 
 The diary counts each line when its money moves (20261221), so a day's "vendeu" and "gastou" can hold an instalment of a line from another day, and leave out what the day's own lines leave for later. `diary_history` now returns, per day, `falling_due` (the instalments of lines from other days that fell due that day: kind, amount, which instalment of how many, and the day the line was made) and `later_cents` (what that day's lines leave for later, by kind). The Today summary and the History list show both under the day's figures (`DayNotes.tsx`): each instalment as "Parcela 1/3 de venda" (or "de gasto"; "Venda recebida hoje" / "Gasto pago hoje" for a single later payment) with its amount, and in small letters the category (an expense), the payment method and the day it was made (`payment_method` since `20270114000000`); then "R$ 150,00 em gastos vencem depois e não contam hoje."
+
+## Paying for Premium (since 22 December 2026, migration `20270212000000`)
+
+Monthly by Pix Automático, the year by one ordinary Pix. The PSP is Asaas; the
+account is in Guessanti's name, so her bank shows Guessanti and the QR code
+says so. Asaas's sandbox cannot simulate Pix Automático, so on dev a
+simulator in `diary-billing` stands in for it and the diary shows a
+"Simulador (só no dev)" card for simulated subscriptions.
+
+| | |
+|---|---|
+| Rules | `private.diary_premium` (who has Premium today) and `public.diary_billing_apply` (one PSP event, once). Paying in the trial starts the paid period after it. A failed monthly charge: 7 days of grace, up to three new attempts. Cancel: lasts to the end of what she paid. Refund: within 7 days of paying, Premium ends that day. The year never renews by itself. |
+| Function | `platform/supabase/functions/diary-billing`, adapter in `_shared/billing.ts` (Asaas and the simulator behind one interface). |
+| Secrets (by name) | `BILLING_PSP` (`asaas` or `simulator`; unset = simulator), `BILLING_MONTHLY_SIMULATED` (`true` = monthly on the simulator while the rest uses Asaas), `ASAAS_API_KEY`, `ASAAS_ENV` (`sandbox` or `production`), `ASAAS_WEBHOOK_TOKEN`, `BILLING_PAYEE_NAME`, `DIARY_BILLING_SECRET` |
+| Vault (reconciliation) | `diary_billing_url` (the function's URL) and `diary_billing_secret` (= `DIARY_BILLING_SECRET`). pg_cron `diary-billing-reconcile` runs at 06:10 São Paulo. |
+| Asaas webhook | URL = the function's URL; auth token = `ASAAS_WEBHOOK_TOKEN`; events: payments (`PAYMENT_*`) and Pix Automático (`PIX_AUTOMATIC_*`). |
+| Console | `public.diary_premium_billing_admin()`: MRR, subscribers, failed charges, refunds. Simulated subscriptions never count in the MRR. |
+
+Order on dev: the simulator first (only `BILLING_PAYEE_NAME`), then the Asaas
+sandbox with `BILLING_MONTHLY_SIMULATED=true`. After her sign-off on dev, one
+real monthly subscription at R$ 1 on her own account (price set in the
+console), cancelled and refunded, before Premium opens to the women.
+
+
+## Premium notices on her phone (migration `20270213000000`)
+
+`diary-push` sends them in its fifteen-minute run, after the MEI notices, from 9h in her time zone. At most two for each end of a period, decided 22/12/2026:
+
+| Notice | When |
+|---|---|
+| `trial_soon`, `trial_last` | 7 to 2 days before her free trial ends; its last day |
+| `comp_soon`, `comp_last` | the same for a comp |
+| `annual_soon`, `annual_last` | 30 to 2 days before her paid year ends; its last day |
+| `charge_failed` | once, when a monthly Pix Automático charge fails (grace) |
+
+None goes when she has already paid for what follows, or when Premium is not offered. No price and no name; a tap opens `/app/diario/premium`. No switch of its own: turning the diary's notifications off on her phone stops them. Claimed in `diary_premium_alerts` (one per kind and period), like `diary_mei_alerts`. Nothing new to configure: the push keys and cron are the ones the reminder already uses.
+
+## A new price and who already subscribes (migration `20270214000000`)
+
+A Pix Automático authorization carries a fixed amount and Asaas documents no way to change it, so D3 was revised on 22/12/2026: whoever subscribes keeps the price she authorized. A new console price applies to new subscriptions; a year is renewed at the price of the day, shown before she pays. No 30-day notice is needed, because nothing she pays changes without her.
+
+When the monthly price goes down, a renewing monthly subscriber (paid, not failing) sees "Mudar para R$ X por mês" on her subscription. It opens one new Pix: a new authorization at the lower amount, paying the month after the one she has. Once it is paid, `diary_billing_apply` hands back her old authorization (`cancel_authorization`) and `diary-billing` cancels it. If that fails, the daily reconciliation retries it (`switches`). Her 7 days to change her mind stay those of when she first subscribed.

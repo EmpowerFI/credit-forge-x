@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ChartColumn, Handshake, Loader2, PenLine, RefreshCw, Trophy } from "lucide-react";
+import { BookOpen, Building2, ChartColumn, Loader2, PenLine, RefreshCw, Trophy } from "lucide-react";
 import { tr } from "../i18n";
 import { Button } from "@/components/ui/button";
 import { diaryClosed, useDiarySession } from "./db";
@@ -20,9 +20,13 @@ const Today = lazy(() => import("./Today"));
 const History = lazy(() => import("./History"));
 const Statement = lazy(() => import("./Statement"));
 const Reports = lazy(() => import("./Reports"));
+const ProjectionsPage = lazy(() => import("./Reports").then((m) => ({ default: m.ProjectionsPage })));
+const MeiReportPage = lazy(() => import("./MeiReportPage"));
 const Journey = lazy(() => import("./Journey"));
 const Conexoes = lazy(() => import("./Conexoes"));
 const Profile = lazy(() => import("./Profile"));
+const MeiPage = lazy(() => import("./Mei").then((m) => ({ default: m.MeiPage })));
+const PremiumPage = lazy(() => import("./Premium").then((m) => ({ default: m.PremiumPage })));
 
 const waiting = (
   <div className="flex min-h-[50vh] items-center justify-center text-muted-foreground">
@@ -59,10 +63,17 @@ export default function DiaryApp() {
             <Route path="historico" element={<History />} />
             <Route path="extrato" element={<Statement />} />
             <Route path="relatorios" element={<Reports />} />
+            <Route path="relatorios/projecoes" element={<ProjectionsPage />} />
             <Route path="desafios" element={<Journey />} />
             <Route path="conexoes" element={<Conexoes />} />
+            <Route path="mei" element={<MeiPage />} />
+            <Route path="premium" element={<PremiumPage />} />
+            {/* Where they lived inside the profile until 22/12/2026; push notices still point there. */}
+            <Route path="perfil/mei" element={<KeepQuery to="/app/diario/mei" />} />
+            <Route path="perfil/premium" element={<KeepQuery to="/app/diario/premium" />} />
             <Route path="perfil" element={<Profile />} />
             <Route path="perfil/:section" element={<Profile />} />
+            <Route path="mei/relatorio/:id" element={<MeiReportPage />} />
             {/* A reminder notification still opens /lembretes. */}
             <Route path="lembretes" element={<Navigate to="/app/diario/perfil/lembretes" replace />} />
             <Route path="patrocinadores" element={<Navigate to="/app/diario/desafios" replace />} />
@@ -99,6 +110,12 @@ function Gate() {
   }
   if (!profile.data.enrolled) return <Enrol fromApp={profile.data.from_app ?? null} />;
   return <Layout name={profile.data.name ?? ""} userId={session.user.id} />;
+}
+
+/** An old address that moved: same query string, new path. */
+function KeepQuery({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={to + search} replace />;
 }
 
 function Layout({ name, userId }: { name: string; userId: string }) {
@@ -188,7 +205,8 @@ function Layout({ name, userId }: { name: string; userId: string }) {
           {tab("/app/diario/historico", tr({ en: "History", pt: "Histórico" }), BookOpen, false, "tab-history")}
           {tab("/app/diario/relatorios", tr({ en: "Reports", pt: "Relatórios" }), ChartColumn)}
           {tab("/app/diario/desafios", tr({ en: "Challenges", pt: "Desafios" }), Trophy, false, "tab-challenges")}
-          {tab("/app/diario/conexoes", tr({ en: "Connections", pt: "Conexões" }), Handshake)}
+          {/* Meu MEI, where Premium mostly lives, in place of Conexões (founder, 22/12/2026). */}
+          {tab("/app/diario/mei", tr({ en: "My MEI", pt: "Meu MEI" }), Building2)}
         </div>
       </nav>
       {touring && <Tour steps={TOUR} onClose={endTour} />}

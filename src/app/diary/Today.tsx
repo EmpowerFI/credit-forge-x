@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banknote, ChevronDown, CircleCheck, ClipboardCheck, CreditCard, FileUp, Loader2, NotebookPen, Pencil, Plus, QrCode, Ticket, Trash2 } from "lucide-react";
+import { Banknote, ChevronDown, CircleCheck, ClipboardCheck, CreditCard, Loader2, Minus, NotebookPen, Pencil, Plus, QrCode, Ticket, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RewardCard } from "./Campaigns";
 import { AiNotice } from "./BusinessWeek";
 import { ImpactAsk } from "./ImpactChoice";
+import { MeiLimitAlert, useMei } from "./Mei";
+import { PremiumOnToday } from "./Premium";
 import { InstallInvite } from "./Install";
-import { MonthCard } from "./Month";
 import { ChallengeCard } from "./Journey";
 import { Card, Money } from "./ui";
 import { LatestReading } from "./Reading";
@@ -18,7 +19,7 @@ import { DayNotes } from "./DayNotes";
 import { BusinessSwitcher } from "./business";
 import { useBusiness } from "./businessState";
 import {
-  addDays, type AfterRecord, isoWeekday, longDay, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
+  addDays, type AfterRecord, type DiaryProfile, IMPACT_ASKED_IN, isoWeekday, brl, cachedToday, dayMoney, openDaysOf, shortDay, CATEGORIES, type Category, categoryLabel, dayName, diary, diaryErrorText,
   type GoalAfter, type HistoryEntry, WEEK_GOAL_PARKED, type Line, methodLabel, newRequestId, parseReais, PAYMENT_METHODS, type PaymentMethod, PROFILE_KEY,
   type QuietReason, type SessionCounts, sessionsLabel, sessionsToDeliver, WEEKLY_TIP_PARKED,
 } from "./diary";
@@ -124,6 +125,7 @@ function TodayFor({ scope }: { scope: string }) {
   const today = me.data?.today ?? cachedToday(queryClient.getQueriesData({ queryKey: PROFILE_KEY }));
   const [day, setDay] = useState(today);
   const [mode, setMode] = useState<"ask" | "entry" | "review" | "done">("ask");
+  const [entryKind, setEntryKind] = useState<"sale" | "expense">("sale");
   const [noted, setNoted] = useState<Noted[]>(() => loadPending(today, scope));
   // The server's date arrives, or a new day comes in with the screen open: the
   // day she is on moves with it, unless she chose yesterday on purpose.
@@ -149,10 +151,18 @@ function TodayFor({ scope }: { scope: string }) {
     }
   }, [params, setParams]);
 
+  // "Registrar ontem" from Histórico: open on yesterday, once, and clean the address.
+  useEffect(() => {
+    if (params.get("dia") !== "ontem") return;
+    params.delete("dia");
+    setParams(params, { replace: true });
+    setDay(addDays(today, -1));
+    setNoted(loadPending(addDays(today, -1), scope));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
   const week = useQuery({ queryKey: ["diary", "history", 7], queryFn: () => diary.history(7) });
   const keptDay = week.data?.find((d) => d.day === day);
-  // Her days, whichever business kept them: the campaign's week.
-  const herWeek = useQuery({ queryKey: ["diary", "history", "her", 7], queryFn: () => diary.herDays(7) });
 
   const keep = (list: Noted[]) => {
     setNoted(list);
@@ -291,10 +301,16 @@ function TodayFor({ scope }: { scope: string }) {
   const sessionCounts = sessions.data?.day === day ? sessions.data : null;
   const locale = tr({ en: "en-GB", pt: "pt-BR" });
   const name = me.data?.name?.trim().split(/\s+/)[0];
+  const yesterday = addDays(today, -1);
+  const yesterdayKept = week.data?.find((d) => d.day === yesterday);
+  // "Registrar ontem" only when yesterday asks for it: an open day with nothing kept.
+  const yesterdayMissing = Boolean(week.data) && openDays.includes(isoWeekday(yesterday))
+    && !(yesterdayKept && (yesterdayKept.no_activity || yesterdayKept.entries.some((e) => !e.voided)));
+  const openEntry = (k: "sale" | "expense") => { setError(null); setEntryKind(k); setMode("entry"); };
 
   if (mode === "entry") {
     return (
-      <Entry day={day} today={today} entries={liveEntries} onSave={saveLine} onDone={closeEntry} />
+      <Entry kind={entryKind} day={day} today={today} entries={liveEntries} onSave={saveLine} onDone={closeEntry} />
     );
   }
 
@@ -312,30 +328,33 @@ function TodayFor({ scope }: { scope: string }) {
 
   return (
     <div className="space-y-4">
-      <header className="space-y-0.5 pt-1">
-        <p className="text-sm text-muted-foreground">{longDay(today, locale)}</p>
-        <h1 className="font-heading text-3xl font-semibold leading-tight">
+      <header className="flex items-baseline justify-between gap-3 pt-1">
+        <h1 className="font-heading text-2xl font-semibold leading-tight">
           {name ? tr({ en: `Hello, ${name}!`, pt: `Olá, ${name}!` }) : tr({ en: "Hello!", pt: "Olá!" })}
         </h1>
-        <p className="text-base">{tr({ en: "Shall we organise your day?", pt: "Vamos organizar seu dia?" })}</p>
+        <p className="shrink-0 text-sm text-muted-foreground">{shortDate(today, locale)}</p>
       </header>
 
       <BusinessSwitcher />
 
-      {me.data && <ImpactAsk profile={me.data} />}
-      {me.data && !WEEKLY_TIP_PARKED && <AiNotice profile={me.data} />}
+      {me.data && <OneNotice profile={me.data} today={today} />}
 
       <Card tour="add" labelledBy="record-title" className={isToday ? "" : "border-2 border-gold/50"}>
-        <h2 id="record-title" className="font-heading text-lg font-semibold">
-          {isToday
-            ? tr({ en: "Today's record", pt: "Seu registro de hoje" })
-            : tr({ en: `Yesterday's record · ${shortDay(day)}`, pt: `Seu registro de ontem · ${shortDay(day)}` })}
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="record-title" className="font-heading text-lg font-semibold">
+            {isToday ? tr({ en: "Today", pt: "Hoje" }) : tr({ en: `Yesterday · ${shortDay(day)}`, pt: `Ontem · ${shortDay(day)}` })}
+          </h2>
+          {(recorded || quietKept) && (
+            <span className="inline-flex items-center gap-1 text-sm font-medium text-positive">
+              <CircleCheck size={16} aria-hidden="true" />
+              {tr({ en: "Recorded", pt: "Registrado" })}
+            </span>
+          )}
+        </div>
         {restDay && (
           <p className="text-sm text-muted-foreground">
-            {isToday
-              ? tr({ en: "Your business does not open today. Nothing to record.", pt: "O seu negócio não abre hoje. Não precisa registrar nada." })
-              : tr({ en: "Your business did not open yesterday. Nothing to record.", pt: "O seu negócio não abriu ontem. Não precisa registrar nada." })}
+            {isToday ? tr({ en: "Your business does not open today.", pt: "O seu negócio não abre hoje." })
+              : tr({ en: "Your business did not open yesterday.", pt: "O seu negócio não abriu ontem." })}
           </p>
         )}
         {noted.length > 0 && (
@@ -345,17 +364,17 @@ function TodayFor({ scope }: { scope: string }) {
               ? tr({ en: "1 item noted on this phone", pt: "1 item anotado neste celular" })
               : tr({ en: `${noted.length} items noted on this phone`, pt: `${noted.length} itens anotados neste celular` })} />
         )}
-        <Button className="h-12 w-full text-base" variant={restDay ? "outline" : "default"} onClick={() => { setError(null); setMode("entry"); }}>
-          <Plus aria-hidden="true" />
-          {recorded ? tr({ en: "Note more", pt: "Anotar mais" }) : tr({ en: "Note a sale or expense", pt: "Anotar venda ou gasto" })}
-        </Button>
+        <div className="grid grid-cols-2 gap-3">
+          <AddButton icon={Plus} label={tr({ en: "Sale", pt: "Venda" })} onClick={() => openEntry("sale")} />
+          <AddButton icon={Minus} label={tr({ en: "Expense", pt: "Gasto" })} onClick={() => openEntry("expense")} />
+        </div>
         <div data-tour="quiet" className={`grid gap-2 ${showQuiet ? "grid-cols-2" : ""}`}>
           {showQuiet && (
-            <Button variant="outline" className="h-auto min-h-12 whitespace-normal py-2 text-base leading-snug" disabled={busy} onClick={() => void recordQuiet("no_sales")}>
+            <Button variant="outline" className="h-auto min-h-11 whitespace-normal py-2 text-sm leading-snug" disabled={busy} onClick={() => void recordQuiet("no_sales")}>
               {tr({ en: "No activity", pt: "Não tive movimento" })}
             </Button>
           )}
-          <Button variant="outline" className="h-auto min-h-12 whitespace-normal py-2 text-base leading-snug" disabled={busy} onClick={() => void tapSession()}>
+          <Button variant="outline" className="h-auto min-h-11 whitespace-normal py-2 text-sm leading-snug" disabled={busy} onClick={() => void tapSession()}>
             {tr({ en: "Session already paid", pt: "Atendimento já pago" })}
           </Button>
         </div>
@@ -382,72 +401,84 @@ function TodayFor({ scope }: { scope: string }) {
             )}
           </div>
         )}
-        <button type="button" data-tour="day" onClick={() => pickDay(isToday ? addDays(today, -1) : today)}
-          className="mx-auto flex min-h-10 items-center text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {isToday ? tr({ en: "Record yesterday", pt: "Registrar ontem" }) : tr({ en: "Back to today", pt: "Voltar para hoje" })}
-        </button>
-        <Link to="/app/diario/extrato"
-          className="mx-auto flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <FileUp size={16} aria-hidden="true" />
-          {tr({ en: "Import a bank statement", pt: "Importar extrato do banco" })}
-        </Link>
+
+        {(recorded || quietKept) && (
+          <div data-tour="summary" className="space-y-1 border-t border-border pt-3" aria-label={isToday
+            ? tr({ en: "Today in your business", pt: "Hoje no seu negócio" }) : tr({ en: "Yesterday in your business", pt: "Ontem no seu negócio" })}>
+            {quietKept ? (
+              <p className="text-sm text-muted-foreground">
+                {keptDay?.quiet_reason === "closed"
+                  ? tr({ en: "Did not open.", pt: "Não abriu." })
+                  : keptDay?.quiet_reason === "prepaid"
+                    ? tr({ en: "Session already paid.", pt: "Atendimento já pago." })
+                    : tr({ en: "No activity.", pt: "Sem movimento." })}
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-sm text-muted-foreground">{tr({ en: "Sales", pt: "Vendas" })}</p>
+                  <Money cents={money.sales} size="md" tone="sales" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">{tr({ en: "Expenses", pt: "Gastos" })}</p>
+                  <Money cents={money.expenses} size="md" tone="expense" />
+                </div>
+                {money.takenHome > 0 && (
+                  <p className="col-span-2 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-medium text-personal">{tr({ en: "Personal spending", pt: "Gasto pessoal" })}</span>
+                    <span className="font-ui font-semibold tabular-nums text-personal">{brl(money.takenHome)}</span>
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="empty:hidden"><DayNotes day={keptDay} /></div>
+            {recorded && (
+              <details className="group">
+                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                  {liveEntries.length === 1
+                    ? tr({ en: "See or correct the item", pt: "Ver ou corrigir o lançamento" })
+                    : tr({ en: `See or correct the ${liveEntries.length} items`, pt: `Ver ou corrigir os ${liveEntries.length} lançamentos` })}
+                  <ChevronDown size={18} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="pt-2"><Recorded key={day} day={day} entries={liveEntries} /></div>
+              </details>
+            )}
+          </div>
+        )}
+
+        {(!isToday || yesterdayMissing) && (
+          <button type="button" data-tour="day" onClick={() => pickDay(isToday ? yesterday : today)}
+            className="mx-auto flex min-h-10 items-center text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {isToday ? tr({ en: "Record yesterday", pt: "Registrar ontem" }) : tr({ en: "Back to today", pt: "Voltar para hoje" })}
+          </button>
+        )}
         {busy && <Loader2 className="mx-auto animate-spin text-muted-foreground" aria-label={tr({ en: "Working", pt: "Processando" })} />}
         {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
       </Card>
 
-      <Card tour="summary" labelledBy="day-summary">
-        <h2 id="day-summary" className="font-heading text-lg font-semibold">
-          {isToday ? tr({ en: "Today in your business", pt: "Hoje no seu negócio" }) : tr({ en: "Yesterday in your business", pt: "Ontem no seu negócio" })}
-        </h2>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <p className="text-sm text-muted-foreground">{tr({ en: "Sales", pt: "Vendas" })}</p>
-            <Money cents={money.sales} tone="sales" />
-          </div>
-          <div>
-            <p className="text-sm text-muted-foreground">{tr({ en: "Expenses", pt: "Gastos" })}</p>
-            <Money cents={money.expenses} tone="expense" />
-          </div>
-          <div className="col-span-2 flex items-baseline justify-between gap-3 border-t border-border pt-2">
-            <p className="text-sm font-medium text-personal">{tr({ en: "Personal spending", pt: "Gasto pessoal" })}</p>
-            <Money cents={money.takenHome} size="md" tone="personal" />
-          </div>
-        </div>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          {recorded || quietKept ? <CircleCheck size={16} className="shrink-0 text-positive" aria-hidden="true" /> : null}
-          {quietKept
-            ? keptDay?.quiet_reason === "closed"
-              ? tr({ en: "Recorded: did not open.", pt: "Registrado: não abriu." })
-              : keptDay?.quiet_reason === "prepaid"
-                ? tr({ en: "Recorded: session already paid.", pt: "Registrado: atendimento já pago." })
-                : tr({ en: "Recorded: no activity.", pt: "Registrado: sem movimento." })
-            : recorded
-              ? liveEntries.length === 1
-                ? tr({ en: "Day recorded · 1 item", pt: "Dia registrado · 1 lançamento" })
-                : tr({ en: `Day recorded · ${liveEntries.length} items`, pt: `Dia registrado · ${liveEntries.length} lançamentos` })
-              : restDay
-                ? tr({ en: "Day off.", pt: "Dia de descanso." })
-                : isToday
-                  ? tr({ en: "Waiting for today's record", pt: "Aguardando seu registro de hoje" })
-                  : tr({ en: "Waiting for yesterday's record", pt: "Aguardando o registro de ontem" })}
-        </p>
-        <div className="empty:hidden"><DayNotes day={keptDay} /></div>
-        {recorded && (
-          <details className="group border-t border-border pt-2">
-            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-              {tr({ en: "See or correct the items", pt: "Ver ou corrigir lançamentos" })}
-              <ChevronDown size={18} className="transition-transform group-open:rotate-180" aria-hidden="true" />
-            </summary>
-            <div className="pt-2"><Recorded key={day} day={day} entries={liveEntries} /></div>
-          </details>
-        )}
-      </Card>
-
-      {me.data && <ChallengeCard profile={me.data} today={today} days={herWeek.data ?? []} />}
-      <MonthCard />
+      {me.data && <ChallengeCard profile={me.data} />}
       {!WEEKLY_TIP_PARKED && <LatestReading today={today} />}
     </div>
   );
+}
+
+/** "qua., 4 de nov." -- the day in a few letters, beside the greeting. */
+function shortDate(iso: string, locale: string) {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/**
+ * One notice at a time on Hoje (her review, 21/12/2026: too much on screen):
+ * the question about impact figures first, then the MEI limit, then Premium.
+ * The others wait for the day the first is settled; each has its own place too.
+ */
+function OneNotice({ profile, today }: { profile: DiaryProfile; today: string }) {
+  const { current } = useBusiness();
+  const { data: m } = useMei(current?.formalization === "mei");
+  if (profile.impact_consent && !IMPACT_ASKED_IN.includes(profile.impact_consent.text_version)) return <ImpactAsk profile={profile} />;
+  if (m && m.fiscal?.is_mei === true && m.level !== "ok") return <MeiLimitAlert />;
+  if (!WEEKLY_TIP_PARKED) return <><PremiumOnToday today={today} /><AiNotice profile={profile} /></>;
+  return <PremiumOnToday today={today} />;
 }
 
 /** The week's goal news a record brought, unless the week's goal is parked. */
@@ -471,6 +502,21 @@ function mergeNews(prev: AfterRecord | null, next: AfterRecord): AfterRecord {
 }
 
 /** A choice with an icon in a circle and a title; a count, when there is one. */
+/* The two ways in, ruled in the mark's gold on the cream like "Revisar e
+   registrar o dia" (founder, 22/12/2026). Equal weight, so neither reads as
+   the "right" answer. */
+function AddButton({ icon: Icon, label, onClick }: { icon: typeof Plus; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="flex h-16 items-center justify-center gap-3 rounded-xl border-2 border-gold bg-secondary px-4 text-lg font-semibold transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card">
+        <Icon size={20} strokeWidth={2.5} aria-hidden="true" />
+      </span>
+      {label}
+    </button>
+  );
+}
+
 function BigAction({ icon: Icon, title, hint, onClick }: {
   icon: typeof Plus;
   title: string;
@@ -652,7 +698,8 @@ function LineFields({ draft, set, day, autoFocus = false }: {
  * The form empties for the next one, ready with the same kind and the same
  * way of paying; what the day already has shows below, each line removable.
  */
-function Entry({ day, today, entries, onSave, onDone }: {
+function Entry({ kind, day, today, entries, onSave, onDone }: {
+  kind: "sale" | "expense";
   day: string;
   today: string;
   entries: HistoryEntry[];
@@ -660,7 +707,7 @@ function Entry({ day, today, entries, onSave, onDone }: {
   onDone: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<LineDraft>(blank("sale"));
+  const [draft, setDraft] = useState<LineDraft>(blank(kind));
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -703,7 +750,7 @@ function Entry({ day, today, entries, onSave, onDone }: {
       <form className="space-y-4 rounded-2xl border border-border bg-background p-4" noValidate aria-labelledby="entry-title"
         onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div className="flex items-baseline justify-between gap-3">
-          <h1 id="entry-title" className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "Note a movement", pt: "Anotar movimentação" })}</h1>
+          <h1 id="entry-title" className="font-heading text-2xl font-semibold leading-tight">{sale ? tr({ en: "New sale", pt: "Nova venda" }) : tr({ en: "New expense", pt: "Novo gasto" })}</h1>
           <span className="shrink-0 text-sm text-muted-foreground">{day === today ? tr({ en: "Today", pt: "Hoje" }) : tr({ en: "Yesterday", pt: "Ontem" })}</span>
         </div>
         <LineFields draft={draft} day={day} autoFocus set={(patch) => { setSaved(false); setDraft((d) => ({ ...d, ...patch })); }} />

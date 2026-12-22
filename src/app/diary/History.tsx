@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Loader2, SlidersHorizontal, Undo2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { CalendarMinus, ChevronDown, FileUp, Loader2, SlidersHorizontal, Undo2 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
@@ -94,6 +95,15 @@ export default function History() {
     <div className="space-y-4">
       <h1 className="font-heading text-2xl font-semibold leading-tight">{tr({ en: "History", pt: "Histórico" })}</h1>
       <BusinessSwitcher includeArchived />
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button asChild variant="outline" className="h-auto min-h-11 gap-1.5 whitespace-normal bg-card py-2 text-sm leading-snug">
+          <Link to="/app/diario?dia=ontem"><CalendarMinus size={16} aria-hidden="true" />{tr({ en: "Record yesterday", pt: "Registrar ontem" })}</Link>
+        </Button>
+        <Button asChild variant="outline" className="h-auto min-h-11 gap-1.5 whitespace-normal bg-card py-2 text-sm leading-snug">
+          <Link to="/app/diario/extrato"><FileUp size={16} aria-hidden="true" />{tr({ en: "Import a statement", pt: "Importar extrato" })}</Link>
+        </Button>
+      </div>
 
       <div className="flex items-stretch gap-2">
         <div role="group" aria-label={tr({ en: "Period", pt: "Período" })} className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
