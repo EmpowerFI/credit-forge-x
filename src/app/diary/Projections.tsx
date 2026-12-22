@@ -41,7 +41,7 @@ export default function PremiumProjections() {
           pt: "Veja onde seu faturamento chega em dezembro e o que vem nos próximos meses.",
         })}</p>
       </div>
-      <MoreLink to="/app/diario/perfil/premium">{tr({ en: "See Premium", pt: "Conhecer o Premium" })}</MoreLink>
+      <MoreLink to="/app/diario/premium">{tr({ en: "See Premium", pt: "Conhecer o Premium" })}</MoreLink>
     </Card>
   );
 }
@@ -114,7 +114,7 @@ function Year({ d }: { d: Projection }) {
               {tr({ en: " a month", pt: " por mês" })}
             </p>
           )}
-          {y.level === "over" && <MoreLink to="/app/diario/perfil/mei">{tr({ en: "My MEI", pt: "Meu MEI" })}</MoreLink>}
+          {y.level === "over" && <MoreLink to="/app/diario/mei">{tr({ en: "My MEI", pt: "Meu MEI" })}</MoreLink>}
         </>
       )}
     </section>

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, ChartColumn, Handshake, Loader2, PenLine, RefreshCw, Trophy } from "lucide-react";
+import { BookOpen, ChartColumn, Loader2, PenLine, RefreshCw, Sparkles, Trophy } from "lucide-react";
 import { tr } from "../i18n";
 import { Button } from "@/components/ui/button";
 import { diaryClosed, useDiarySession } from "./db";
@@ -14,6 +14,7 @@ import { Avatar, DiaryLogo } from "./Brand";
 import { resyncPush } from "./push";
 import { useDiaryPwa } from "./pwa";
 import SignIn from "./SignIn";
+import { premiumVisible, usePremium } from "./Premium";
 
 const Enrol = lazy(() => import("./Enrol"));
 const Today = lazy(() => import("./Today"));
@@ -25,6 +26,8 @@ const MeiReportPage = lazy(() => import("./MeiReportPage"));
 const Journey = lazy(() => import("./Journey"));
 const Conexoes = lazy(() => import("./Conexoes"));
 const Profile = lazy(() => import("./Profile"));
+const MeiPage = lazy(() => import("./Mei").then((m) => ({ default: m.MeiPage })));
+const PremiumPage = lazy(() => import("./Premium").then((m) => ({ default: m.PremiumPage })));
 
 const waiting = (
   <div className="flex min-h-[50vh] items-center justify-center text-muted-foreground">
@@ -64,6 +67,11 @@ export default function DiaryApp() {
             <Route path="relatorios/projecoes" element={<ProjectionsPage />} />
             <Route path="desafios" element={<Journey />} />
             <Route path="conexoes" element={<Conexoes />} />
+            <Route path="mei" element={<MeiPage />} />
+            <Route path="premium" element={<PremiumPage />} />
+            {/* Where they lived inside the profile until 22/12/2026; push notices still point there. */}
+            <Route path="perfil/mei" element={<KeepQuery to="/app/diario/mei" />} />
+            <Route path="perfil/premium" element={<KeepQuery to="/app/diario/premium" />} />
             <Route path="perfil" element={<Profile />} />
             <Route path="perfil/:section" element={<Profile />} />
             <Route path="mei/relatorio/:id" element={<MeiReportPage />} />
@@ -105,9 +113,17 @@ function Gate() {
   return <Layout name={profile.data.name ?? ""} userId={session.user.id} />;
 }
 
+/** An old address that moved: same query string, new path. */
+function KeepQuery({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={to + search} replace />;
+}
+
 function Layout({ name, userId }: { name: string; userId: string }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  // Premium takes the fifth tab once it is offered to her; Conexões moved to her profile (22/12/2026).
+  const showPremium = premiumVisible(usePremium().data);
   // The guided tour: once for whoever starts, on Hoje; again from Lembretes.
   const [touring, setTouring] = useState(false);
   const tour = useMemo(() => ({ start: () => setTouring(true) }), []);
@@ -131,7 +147,8 @@ function Layout({ name, userId }: { name: string; userId: string }) {
     navigator.serviceWorker?.addEventListener("message", onMessage);
     return () => navigator.serviceWorker?.removeEventListener("message", onMessage);
   }, [navigate]);
-  const tab = (to: string, label: string, Icon: typeof PenLine, end = false, tourName?: string) => (
+  // Meu MEI sits beside Meu negócio under Relatórios, so that tab stays lit there.
+  const tab = (to: string, label: string, Icon: typeof PenLine, end = false, tourName?: string, alsoActive = false) => (
     <NavLink
       to={to}
       end={end}
@@ -139,14 +156,15 @@ function Layout({ name, userId }: { name: string; userId: string }) {
       // fresh mark, and Today goes back to its main screen (founder, 24/11/2026).
       state={to === "/app/diario" ? { home: Date.now() } : undefined}
       data-tour={tourName}
+      aria-current={alsoActive ? "page" : undefined}
       className={({ isActive }) =>
         `group flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-          isActive ? "font-semibold text-accent" : "text-muted-foreground"
+          isActive || alsoActive ? "font-semibold text-accent" : "text-muted-foreground"
         }`}
     >
       {({ isActive }) => (
         <>
-          <span className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${isActive ? "bg-secondary" : ""}`}>
+          <span className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${isActive || alsoActive ? "bg-secondary" : ""}`}>
             <Icon size={18} aria-hidden="true" />
           </span>
           {label}
@@ -190,9 +208,9 @@ function Layout({ name, userId }: { name: string; userId: string }) {
         <div className="mx-auto flex max-w-md">
           {tab("/app/diario", tr({ en: "Today", pt: "Hoje" }), PenLine, true)}
           {tab("/app/diario/historico", tr({ en: "History", pt: "Histórico" }), BookOpen, false, "tab-history")}
-          {tab("/app/diario/relatorios", tr({ en: "Reports", pt: "Relatórios" }), ChartColumn)}
+          {tab("/app/diario/relatorios", tr({ en: "Reports", pt: "Relatórios" }), ChartColumn, false, undefined, pathname.startsWith("/app/diario/mei"))}
           {tab("/app/diario/desafios", tr({ en: "Challenges", pt: "Desafios" }), Trophy, false, "tab-challenges")}
-          {tab("/app/diario/conexoes", tr({ en: "Connections", pt: "Conexões" }), Handshake)}
+          {showPremium && tab("/app/diario/premium", "Premium", Sparkles)}
         </div>
       </nav>
       {touring && <Tour steps={TOUR} onClose={endTour} />}

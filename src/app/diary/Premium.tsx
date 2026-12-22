@@ -47,6 +47,16 @@ function priceLine(p: DiaryPremium): string | null {
 }
 
 /** Profile > Diário Premium: what it brings, her trial, her state. */
+/** Diário Premium, its own tab in place of Conexões (founder, 22/12/2026). */
+export function PremiumPage() {
+  return (
+    <div className="space-y-4">
+      <h1 className="sr-only">Diário Premium</h1>
+      <PremiumSection />
+    </div>
+  );
+}
+
 export default function PremiumSection() {
   const premium = usePremium();
   if (premium.isLoading) return <Skeleton className="h-64 w-full rounded-xl" />;
@@ -225,10 +235,10 @@ const plusDays = (iso: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** A quiet line on Today that opens Profile > Diário Premium. */
+/** A quiet line on Today that opens the Premium tab. */
 function TodayLink({ icon: Icon, strong, children }: { icon: typeof Sparkles; strong?: boolean; children: ReactNode }) {
   return (
-    <Link to="/app/diario/perfil/premium"
+    <Link to="/app/diario/premium"
       className={`flex min-h-12 items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${strong ? "border-2 border-gold/60" : "border border-border"}`}>
       <Icon size={18} className="shrink-0 text-gold" aria-hidden="true" />
       <span className="flex-1">{children}</span>
@@ -303,7 +313,7 @@ export function PremiumOnToday({ today }: { today?: string }) {
       </Button>
       {error && <p role="alert" className="text-sm text-alert">{error}</p>}
       <div className="flex items-center justify-between gap-3">
-        <MoreLink to="/app/diario/perfil/premium">{tr({ en: "What it includes", pt: "O que inclui" })}</MoreLink>
+        <MoreLink to="/app/diario/premium">{tr({ en: "What it includes", pt: "O que inclui" })}</MoreLink>
         <Button variant="ghost" className="min-h-10" onClick={putAway}>{tr({ en: "Not now", pt: "Agora não" })}</Button>
       </div>
     </Card>

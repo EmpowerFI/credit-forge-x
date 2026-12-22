@@ -14,7 +14,7 @@ import { reportTitle } from "./MeiReports";
 // diary's language: it is a Brazilian legal form. Opening one never asks for
 // Premium (D7).
 
-const BACK = "/app/diario/perfil/mei";
+const BACK = "/app/diario/mei";
 
 /** "novembro de 2026": the official form is in Portuguese. */
 const ptMonth = (month: number, year: number) =>

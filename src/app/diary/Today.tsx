@@ -502,16 +502,18 @@ function mergeNews(prev: AfterRecord | null, next: AfterRecord): AfterRecord {
 }
 
 /** A choice with an icon in a circle and a title; a count, when there is one. */
-/* The two ways in, in the brand's own colours: navy ground, the mark's gold
-   on the sign. Equal weight, so neither reads as the "right" answer. */
+/* The two ways in, ruled in the mark's gold on the cream like "Revisar e
+   registrar o dia" (founder, 22/12/2026). Equal weight, so neither reads as
+   the "right" answer. */
 function AddButton({ icon: Icon, label, onClick }: { icon: typeof Plus; label: string; onClick: () => void }) {
   return (
-    <Button className="h-16 justify-start gap-3 px-4 text-lg font-semibold" onClick={onClick}>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold text-primary">
-        <Icon className="!size-5" strokeWidth={2.75} aria-hidden="true" />
+    <button type="button" onClick={onClick}
+      className="flex h-16 items-center justify-center gap-3 rounded-xl border-2 border-gold bg-secondary px-4 text-lg font-semibold transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card">
+        <Icon size={20} strokeWidth={2.5} aria-hidden="true" />
       </span>
       {label}
-    </Button>
+    </button>
   );
 }
 

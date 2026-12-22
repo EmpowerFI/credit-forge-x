@@ -82,7 +82,7 @@ function PremiumLock() {
       <Lock size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <div className="space-y-1">
         <p>{tr({ en: "Making the report is part of Diário Premium.", pt: "Gerar o relatório faz parte do Diário Premium." })}</p>
-        <MoreLink to="/app/diario/perfil/premium">{tr({ en: "See Premium", pt: "Conhecer o Premium" })}</MoreLink>
+        <MoreLink to="/app/diario/premium">{tr({ en: "See Premium", pt: "Conhecer o Premium" })}</MoreLink>
       </div>
     </div>
   );

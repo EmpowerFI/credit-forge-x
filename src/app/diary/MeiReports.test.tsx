@@ -45,9 +45,9 @@ function show(on: boolean, d: MeiReportDraft, y: DasnDraft, m: DiaryMei = mei) {
   render(
     <QueryClientProvider client={client}>
       <BusinessContext.Provider value={{ all: [business], active: [business], current: business, select: () => undefined }}>
-        <MemoryRouter initialEntries={["/app/diario/perfil/mei"]}>
+        <MemoryRouter initialEntries={["/app/diario/mei"]}>
           <Routes>
-            <Route path="/app/diario/perfil/mei" element={<MeiReports m={m} />} />
+            <Route path="/app/diario/mei" element={<MeiReports m={m} />} />
             <Route path="/app/diario/mei/relatorio/:id" element={<p>opened report</p>} />
           </Routes>
         </MemoryRouter>

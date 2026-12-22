@@ -15,7 +15,7 @@ import { brl, diary, diaryErrorText, type DiaryMei, type MeiFiscalInput } from "
 import MeiDas, { MeiAlertsToggle } from "./MeiDas";
 import MeiReports from "./MeiReports";
 import MeiTutorial from "./MeiTutorial";
-import { Bar, Card, CardTitle } from "./ui";
+import { Bar, Card, CardTitle, ReportPages } from "./ui";
 
 // Meu MEI (20270208, PLAN_PREMIUM.md phase 3a): her business's CNPJ data and
 // the MEI limit. Free (D6). The Premium reports build on what is saved here.
@@ -47,6 +47,17 @@ const dateBr = (iso: string) => {
 };
 
 /** Profile > Meu MEI. */
+/** Meu MEI, beside Meu negócio under Relatórios (founder, 22/12/2026). */
+export function MeiPage() {
+  return (
+    <div className="space-y-4">
+      <h1 className="sr-only">{tr({ en: "My MEI", pt: "Meu MEI" })}</h1>
+      <ReportPages />
+      <MeiSection />
+    </div>
+  );
+}
+
 export default function MeiSection() {
   const { all, current } = useBusiness();
   const mei = useMei();
@@ -378,7 +389,7 @@ export function MeiLimitAlert() {
   if (!m || m.fiscal?.is_mei !== true || m.level === "ok") return null;
   const pct = Math.round((m.sales_cents / m.limit_cents) * 100);
   return (
-    <Link to="/app/diario/perfil/mei"
+    <Link to="/app/diario/mei"
       className="flex min-h-12 items-center gap-3 rounded-xl border-2 border-alert/50 bg-card px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <AlertTriangle size={18} className="shrink-0 text-alert" aria-hidden="true" />
       <span className="flex-1">

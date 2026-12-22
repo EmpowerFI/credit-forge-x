@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Bell, Building2, ChevronRight, GraduationCap, Languages, Loader2, LogOut, ShieldCheck, Smartphone, Sparkles, Stamp, Store, UserRound,
+  ArrowLeft, Bell, ChevronRight, GraduationCap, Handshake, Languages, Loader2, LogOut, ShieldCheck, Smartphone, Sparkles, Stamp, Store, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,8 +22,6 @@ import { YourData } from "./ImpactChoice";
 import { InstallSteps } from "./Install";
 import { NeedForm } from "./Month";
 import Notifications from "./Notifications";
-import MeiSection from "./Mei";
-import PremiumSection, { premiumVisible, usePremium } from "./Premium";
 import { useInstall } from "./pwa";
 import { useTour } from "./tour-steps";
 
@@ -37,14 +35,15 @@ type Section = {
   icon: typeof Bell;
   title: { en: string; pt: string };
   hint: { en: string; pt: string };
+  /** A row that opens a screen of its own, outside the profile. */
+  to?: string;
 };
 
 /** Her account, one row per kind of setting, in the order she is likely to need them. */
 const ALL_SECTIONS: Section[] = [
-  { slug: "premium", icon: Sparkles, title: { en: "Diário Premium", pt: "Diário Premium" }, hint: { en: "MEI reports, DAS and projections", pt: "Relatórios do MEI, DAS e projeções" } },
-  { slug: "mei", icon: Building2, title: { en: "My MEI", pt: "Meu MEI" }, hint: { en: "CNPJ and the MEI limit", pt: "CNPJ e limite do MEI" } },
   { slug: "dados", icon: UserRound, title: { en: "My details", pt: "Meus dados" }, hint: { en: "Name and e-mail", pt: "Nome e e-mail" } },
   { slug: "atestado", icon: Stamp, title: { en: "Engagement attestation", pt: "Atestado de engajamento" }, hint: { en: "Your days of diary and your business's journey", pt: "Seus dias de diário e a jornada do negócio" } },
+  { slug: "conexoes", to: "/app/diario/conexoes", icon: Handshake, title: { en: "Connections", pt: "Conexões" }, hint: { en: "Other entrepreneurs who fit your business", pt: "Empreendedoras que combinam com o seu negócio" } },
   { slug: "negocio", icon: Store, title: { en: "My businesses", pt: "Meus negócios" }, hint: { en: "Businesses, opening days and pay goal", pt: "Negócios, dias de funcionamento e meta" } },
   { slug: "lembretes", icon: Bell, title: { en: "Reminders", pt: "Lembretes" }, hint: { en: "Time and notifications", pt: "Horários e notificações" } },
   { slug: "instalar", icon: Smartphone, title: { en: "Install the app", pt: "Instalar aplicativo" }, hint: { en: "Add to the home screen", pt: "Adicionar à tela inicial" } },
@@ -83,12 +82,9 @@ export default function Profile() {
   const { section } = useParams();
   const profile = useProfile();
   const { session } = useDiarySession();
-  // Premium's row shows once it is offered, or once she has had it (20270206).
-  const premium = usePremium();
-  const sections = SECTIONS.filter((s) => s.slug !== "premium" || premiumVisible(premium.data));
+  const sections = SECTIONS.filter((s) => !s.to);
 
   if (section) {
-    if (section === "premium" && premium.isLoading) return <Skeleton className="h-40 w-full rounded-xl" />;
     const s = sections.find((x) => x.slug === section);
     if (!s) return <Navigate to="/app/diario/perfil" replace />;
     return (
@@ -112,9 +108,9 @@ export default function Profile() {
       </div>
       <nav aria-label={tr({ en: "Profile", pt: "Perfil" })} className="rounded-xl border border-border bg-card">
         <ul className="divide-y divide-border">
-          {sections.map((s) => (
+          {SECTIONS.map((s) => (
             <li key={s.slug}>
-              <Link to={`/app/diario/perfil/${s.slug}`} data-tour={s.slug === "ajuda" ? "tour-link" : s.slug === "lembretes" ? "reminder" : undefined}
+              <Link to={s.to ?? `/app/diario/perfil/${s.slug}`} data-tour={s.slug === "ajuda" ? "tour-link" : s.slug === "lembretes" ? "reminder" : undefined}
                 className="flex min-h-16 items-center gap-3 px-4 py-2 transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring first:rounded-t-xl">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary">
                   <s.icon size={18} aria-hidden="true" />
@@ -136,10 +132,6 @@ export default function Profile() {
 
 function SectionBody({ slug, profile, email }: { slug: string; profile: DiaryProfile; email: string }) {
   switch (slug) {
-    case "premium":
-      return <PremiumSection />;
-    case "mei":
-      return <MeiSection />;
     case "dados":
       return <Details profile={profile} email={email} />;
     case "negocio":

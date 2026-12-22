@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
-import { Bar, Card, Money, MoreLink } from "./ui";
+import { Bar, Card, Money, MoreLink, ReportPages } from "./ui";
 import { AllReadings } from "./Reading";
 import PremiumProjections, { PeriodDownload } from "./Projections";
 import { premiumVisible, usePremium } from "./Premium";
@@ -35,21 +35,20 @@ export default function Reports() {
 
   return (
     <div className="space-y-4">
+      <h1 className="sr-only">
+        {all.length > 1 ? businessLabel(current) : tr({ en: "My business", pt: "Meu negócio" })}
+      </h1>
+      <ReportPages />
       <BusinessSwitcher includeArchived />
-      <div className="flex items-end justify-between gap-3">
-        <h1 className="font-heading text-2xl font-semibold leading-tight">
-          {all.length > 1 ? businessLabel(current) : tr({ en: "My business", pt: "Meu negócio" })}
-        </h1>
-        {s && s.months.length > 1 && (
-          <div>
-            <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>
-            <select id="statement-month" value={s.period} onChange={(e) => setPeriod(e.target.value)}
-              className="h-11 rounded-lg border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {s.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
-            </select>
-          </div>
-        )}
-      </div>
+      {s && s.months.length > 1 && (
+        <div>
+          <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>
+          <select id="statement-month" value={s.period} onChange={(e) => setPeriod(e.target.value)}
+            className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {s.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+          </select>
+        </div>
+      )}
 
       <section className="space-y-3" aria-label={tr({ en: "How your month went", pt: "Como foi o seu mês" })} aria-busy={statement.isFetching}>
         {statement.isLoading && <Skeleton className="h-80 w-full rounded-xl" />}

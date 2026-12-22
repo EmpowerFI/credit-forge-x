@@ -284,7 +284,7 @@ function Reserve({ d, total, premium, onSaved }: { d: MeiDasData; total: number;
               en: "With Premium, the diary tells you how much to set aside each week to have the DAS ready on the day.",
               pt: "Com o Premium, o diário mostra quanto separar por semana para ter o DAS pronto no dia.",
             })}</p>
-            <MoreLink to="/app/diario/perfil/premium">{tr({ en: "See Premium", pt: "Conhecer o Premium" })}</MoreLink>
+            <MoreLink to="/app/diario/premium">{tr({ en: "See Premium", pt: "Conhecer o Premium" })}</MoreLink>
           </div>
         </div>
       )}
