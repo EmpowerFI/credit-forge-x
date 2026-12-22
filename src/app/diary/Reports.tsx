@@ -1,12 +1,15 @@
 import { type ReactNode, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Download, Loader2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, Lock, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { Bar, Card, Money, MoreLink } from "./ui";
 import { AllReadings } from "./Reading";
+import PremiumProjections, { PeriodDownload } from "./Projections";
+import { premiumVisible, usePremium } from "./Premium";
 import { downloadCsv, monthCsv, monthCsvName } from "./monthCsv";
 import { BusinessSwitcher } from "./business";
 import { businessLabel, useBusiness } from "./businessState";
@@ -28,24 +31,23 @@ export default function Reports() {
   // Under ["diary", "history"]: whatever refreshes her days after a record refreshes this too.
   const statement = useQuery({ queryKey: ["diary", "history", "statement", period ?? "now"], queryFn: () => diary.statement(period) });
   const s = statement.data;
+  const premium = usePremium().data?.premium === true;
 
   return (
     <div className="space-y-4">
       <BusinessSwitcher includeArchived />
-      <div className="flex items-end justify-between gap-3">
-        <h1 className="font-heading text-2xl font-semibold leading-tight">
-          {all.length > 1 ? businessLabel(current) : tr({ en: "My business", pt: "Meu negócio" })}
-        </h1>
-        {s && s.months.length > 1 && (
-          <div>
-            <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>
-            <select id="statement-month" value={s.period} onChange={(e) => setPeriod(e.target.value)}
-              className="h-11 rounded-lg border border-input bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {s.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
-            </select>
-          </div>
-        )}
-      </div>
+      <h1 className="font-heading text-2xl font-semibold leading-tight">
+        {all.length > 1 ? businessLabel(current) : tr({ en: "My business", pt: "Meu negócio" })}
+      </h1>
+      {s && s.months.length > 1 && (
+        <div>
+          <Label htmlFor="statement-month" className="sr-only">{tr({ en: "Month", pt: "Mês" })}</Label>
+          <select id="statement-month" value={s.period} onChange={(e) => setPeriod(e.target.value)}
+            className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {s.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+          </select>
+        </div>
+      )}
 
       <section className="space-y-3" aria-label={tr({ en: "How your month went", pt: "Como foi o seu mês" })} aria-busy={statement.isFetching}>
         {statement.isLoading && <Skeleton className="h-80 w-full rounded-xl" />}
@@ -60,14 +62,23 @@ export default function Reports() {
           <>
             <Button variant="outline" className="h-12 w-full bg-card hover:bg-secondary hover:text-foreground" aria-expanded={detailed} aria-controls="statement-detail"
               onClick={() => setDetailed(!detailed)}>
-              {tr({ en: "Detailed statement", pt: "Demonstrativo detalhado" })}
+              {tr({ en: "See details", pt: "Ver detalhes" })}
               <ChevronDown className={`transition-transform ${detailed ? "rotate-180" : ""}`} aria-hidden="true" />
             </Button>
-            {detailed && <div id="statement-detail"><Statement s={s} /></div>}
-            <MonthDownload period={s.period} complete={s.complete} />
+            {detailed && (
+              <div id="statement-detail" className="space-y-3">
+                <SessionsCard />
+                <Statement s={s} />
+                {premium
+                  ? <PeriodDownload key={`${current?.id}-${s.period}`} months={s.months} initial={s.period} />
+                  : <MonthDownload period={s.period} complete={s.complete} />}
+              </div>
+            )}
           </>
         )}
       </section>
+
+      <ProjectionsRow />
 
       {!WEEKLY_TIP_PARKED && <AllReadings />}
     </div>
@@ -87,8 +98,8 @@ function MonthDownload({ period, complete }: { period: string; complete: boolean
 
   if (!complete) {
     return note(tr({
-      en: "This month's spreadsheet (.csv) is ready once the month ends, if no week has more than one day left blank.",
-      pt: "A planilha (.csv) deste mês fica pronta quando ele terminar, se nenhuma semana tiver mais de um dia em branco.",
+      en: "Spreadsheet (.csv): when the month ends.",
+      pt: "Planilha (.csv): quando o mês terminar.",
     }));
   }
   if (x.isLoading) return <Skeleton className="h-12 w-full rounded-lg" />;
@@ -122,16 +133,12 @@ function span(s: MonthStatement): string {
 }
 
 /**
- * The month at a glance, before any statement: what came in and went out,
- * what is left before she takes her pay, how close that is to her pay goal,
- * how her customers paid and what is still to come in.
+ * The month at a glance (her review, 21/12/2026: one number first): what was
+ * left before her pay, what came in and went out, her personal spending and,
+ * once she has set one, her pay goal. The rest waits under "Ver detalhes".
  */
 export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: boolean }) {
   const result = s.result_cents;
-  const methods = PAYMENT_METHODS.filter((m) => (s.sales_by_method[m.id] ?? 0) > 0)
-    .sort((a, b) => (s.sales_by_method[b.id] ?? 0) - (s.sales_by_method[a.id] ?? 0));
-  const top = Math.max(1, ...methods.map((m) => s.sales_by_method[m.id] ?? 0));
-  const spentShare = s.sales_cents > 0 ? s.expenses_cents / s.sales_cents : s.expenses_cents > 0 ? 1 : 0;
   const goal = s.salary_cents !== null ? goalProgress(result, s.salary_cents) : null;
 
   return (
@@ -141,38 +148,22 @@ export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: bool
         {refreshing && <Loader2 size={14} className="animate-spin" aria-label={tr({ en: "Updating", pt: "Atualizando" })} />}
       </p>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">{tr({ en: "Came in", pt: "Entrou" })}</p>
-          <Money cents={s.sales_cents} tone="sales" size="md" />
+      <Card tour="month" labelledBy="result-title" className="space-y-3">
+        <div>
+          <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Left before your owner's pay", pt: "Sobrou antes do seu pró-labore" })}</h2>
+          <Money cents={result} size="xl" tone={result < 0 ? "alert" : "positive"} />
         </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">{tr({ en: "Went out", pt: "Saiu" })}</p>
-          <Money cents={s.expenses_cents} tone="expense" size="md" />
+        <div className="grid grid-cols-2 gap-3 border-t border-border pt-3">
+          <div>
+            <p className="text-sm text-muted-foreground">{tr({ en: "Came in", pt: "Entrou" })}</p>
+            <Money cents={s.sales_cents} tone="sales" size="md" />
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">{tr({ en: "Went out", pt: "Saiu" })}</p>
+            <Money cents={s.expenses_cents} tone="expense" size="md" />
+          </div>
         </div>
-      </div>
-
-      <Card labelledBy="result-title" className="space-y-2">
-        <h2 id="result-title" className="text-sm text-muted-foreground">{tr({ en: "Cash result before your owner's pay", pt: "Resultado de caixa antes do seu pró-labore" })}</h2>
-        <Money cents={result} size="xl" tone={result < 0 ? "alert" : "positive"} />
-        {s.sales_cents > 0 || s.expenses_cents > 0 ? (
-          <>
-            {/* Expenses, then what is left, side by side: each segment named below, never by colour alone. */}
-            <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
-              <div className="h-full rounded-l-full bg-expense" style={{ width: `${Math.min(1, spentShare) * 100}%` }} />
-              {spentShare < 1 && <div className="h-full flex-1 rounded-r-full bg-positive" />}
-            </div>
-            <p className="flex justify-between gap-3 text-sm">
-              <span className="text-muted-foreground">{tr({ en: `Expenses: ${pct(spentShare)}`, pt: `Gastos: ${pct(spentShare)}` })}</span>
-              {spentShare <= 1
-                ? <span className="font-semibold">{tr({ en: `Left: ${pct(1 - spentShare)}`, pt: `Restante: ${pct(1 - spentShare)}` })}</span>
-                : <span className="font-semibold text-alert">{tr({ en: "Expenses above sales", pt: "Gastos acima das vendas" })}</span>}
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">{tr({ en: "No sales or expenses this month.", pt: "Nenhuma venda ou gasto neste mês." })}</p>
-        )}
-        <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm">
+        <p className="flex items-baseline justify-between gap-3 text-sm">
           <span className="font-medium text-personal">{tr({ en: "Personal spending this month", pt: "Gasto pessoal no mês" })}</span>
           <span className="text-right">
             <b className="font-semibold tabular-nums text-personal">{brl(s.taken_home_cents)}</b>
@@ -183,75 +174,50 @@ export function Summary({ s, refreshing }: { s: MonthStatement; refreshing: bool
             )}
           </span>
         </p>
-      </Card>
-
-      <Card labelledBy="goal-title" className="space-y-2">
-        <h2 id="goal-title" className="font-heading text-lg font-semibold">{tr({ en: "My pay goal", pt: "Minha meta de remuneração" })}</h2>
-        {goal && s.salary_cents !== null ? (
-          <>
-            <p className="flex justify-between gap-3 text-sm">
-              <span className="font-ui tabular-nums text-muted-foreground">{brl(Math.max(0, result))}</span>
-              <span className="font-ui font-semibold tabular-nums">{tr({ en: `of ${brl(s.salary_cents)}`, pt: `de ${brl(s.salary_cents)}` })}</span>
-            </p>
-            <Bar share={goal.share} label={tr({ en: "Towards your monthly pay goal", pt: "Rumo à sua meta mensal" })}
-              valueText={tr({ en: `${goal.pct}% of the goal`, pt: `${goal.pct}% da meta` })} />
-            <p className="text-sm text-muted-foreground">
-              {tr({ en: `${goal.pct}% of the goal reached`, pt: `${goal.pct}% da meta alcançada` })}
-              {goal.missing > 0 && <> · {tr({ en: `${brl(goal.missing)} to go`, pt: `faltam ${brl(goal.missing)}` })}</>}
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {tr({
-              en: "Set how much you want to earn from your business a month, in your profile, to follow it here.",
-              pt: "Diga quanto você quer receber do seu negócio por mês, no seu perfil, para acompanhar aqui.",
-            })}{" "}
-            <MoreLink to="/app/diario/perfil/negocio">{tr({ en: "Set my goal", pt: "Definir minha meta" })}</MoreLink>
-          </p>
-        )}
-      </Card>
-
-      {methods.length > 0 && (
-        <Card labelledBy="methods-title" className="space-y-3">
-          <h2 id="methods-title" className="font-heading text-lg font-semibold">{tr({ en: "How your customers paid", pt: "Como suas clientes pagaram" })}</h2>
-          <ul className="space-y-3">
-            {methods.map((m) => {
-              const cents = s.sales_by_method[m.id] ?? 0;
-              return (
-                <li key={m.id} className="space-y-1">
-                  <p className="flex justify-between gap-3 text-sm">
-                    <span className="text-muted-foreground">{methodLabel(m.id)}</span>
-                    <span className="font-ui font-semibold tabular-nums">{brl(cents)}</span>
-                  </p>
-                  <div className="h-2 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
-                    <div className="h-full rounded-full bg-sales" style={{ width: `${(cents / top) * 100}%` }} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
-
-      <SessionsCard />
-
-      {(s.receivable_cents > 0 || s.payable_cents > 0) && (
-        <Card labelledBy="coming-title" className="space-y-2">
-          <h2 id="coming-title" className="font-heading text-lg font-semibold">{tr({ en: "Coming up", pt: "Próximos recebimentos" })}</h2>
-          {s.receivable_cents > 0 && (
-            <div>
-              <Money cents={s.receivable_cents} />
-              <p className="text-sm text-muted-foreground">{tr({ en: "Sales you will still receive", pt: "Vendas que você ainda vai receber" })}</p>
-            </div>
+        <div className="space-y-2 border-t border-border pt-3">
+          {goal && s.salary_cents !== null ? (
+            <>
+              <Bar share={goal.share} label={tr({ en: "Towards your monthly pay goal", pt: "Rumo à sua meta mensal" })}
+                valueText={tr({ en: `${goal.pct}% of the goal`, pt: `${goal.pct}% da meta` })} />
+              <p className="flex justify-between gap-3 text-sm">
+                <span className="text-muted-foreground">{tr({ en: `${goal.pct}% of your ${brl(s.salary_cents)} goal`, pt: `${goal.pct}% da meta de ${brl(s.salary_cents)}` })}</span>
+                {goal.missing > 0 && <span className="font-ui font-semibold tabular-nums">{tr({ en: `${brl(goal.missing)} to go`, pt: `faltam ${brl(goal.missing)}` })}</span>}
+              </p>
+            </>
+          ) : (
+            <MoreLink to="/app/diario/perfil/negocio">{tr({ en: "Set my pay goal", pt: "Definir minha meta" })}</MoreLink>
           )}
-          {s.payable_cents > 0 && (
-            <p className="flex justify-between gap-3 border-t border-border pt-2 text-sm">
-              <span className="text-muted-foreground">{tr({ en: "Purchases you will still pay", pt: "Compras que você ainda vai pagar" })}</span>
-              <span className="font-ui font-semibold tabular-nums text-expense">{brl(s.payable_cents)}</span>
-            </p>
-          )}
-        </Card>
-      )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/** Projeções, one row that opens its own screen; shown while Premium is on offer or hers. */
+function ProjectionsRow() {
+  const p = usePremium().data;
+  if (!premiumVisible(p)) return null;
+  return (
+    <Link to="/app/diario/relatorios/projecoes"
+      className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <TrendingUp size={20} className="shrink-0 text-gold" aria-hidden="true" />
+      <span className="flex-1 font-semibold">{tr({ en: "Projections", pt: "Projeções" })}</span>
+      {p?.premium !== true && <Lock size={16} className="shrink-0 text-muted-foreground" aria-label={tr({ en: "Premium", pt: "Premium" })} />}
+      <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+    </Link>
+  );
+}
+
+/** /relatorios/projecoes: the projections on their own screen. */
+export function ProjectionsPage() {
+  return (
+    <div className="space-y-4">
+      <Link to="/app/diario/relatorios"
+        className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronLeft size={16} aria-hidden="true" />{tr({ en: "My business", pt: "Meu negócio" })}
+      </Link>
+      <BusinessSwitcher />
+      <PremiumProjections />
     </div>
   );
 }
