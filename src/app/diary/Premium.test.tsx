@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import PremiumSection, { PremiumMilestones, PremiumOnToday, premiumVisible } from "./Premium";
-import { diary, type DiaryPremium } from "./diary";
+import { diary, type DiaryPremium, type PremiumSubscription } from "./diary";
 
 const base: DiaryPremium = {
   premium: false, state: "none", until: null, days_left: null, remind: false, trial_used: false,
@@ -95,5 +95,90 @@ describe("Diário Premium", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("Diário Premium, paying (20270212)", () => {
+  const can = { can_subscribe: { monthly: true, annual: true }, has_payer: false, checkout: null, payments: [] };
+  const sub: PremiumSubscription = {
+    plan: "monthly", price_cents: 1990, starts_on: "2027-01-10", paid_until: "2027-02-09", renews: true,
+    next_charge_on: "2027-02-10", failed: false, refund_until: null,
+  };
+
+  it("after the trial, she picks a plan, gives her CPF once and gets the Pix", async () => {
+    show(<PremiumSection />, premium({ state: "ended", trial_used: true, ...can }));
+    fireEvent.click(await screen.findByRole("button", { name: /Subscribe to Premium|Assinar o Premium/ }));
+    expect(screen.getByText(/Save R\$ 39,80|Economize R\$ 39,80/)).toBeTruthy();
+    const get = screen.getByRole("button", { name: /Get the Pix|Gerar o Pix/ });
+    expect((get as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/CPF or CNPJ|CPF ou CNPJ/), { target: { value: "529.982.247-25" } });
+    fireEvent.click(screen.getByLabelText(/Yearly|Anual/));
+    const billing = vi.spyOn(diary, "premiumBilling").mockResolvedValue(premium({
+      state: "ended", trial_used: true, ...can,
+      checkout: {
+        id: "c1", plan: "annual", price_cents: 19900, starts_on: "2027-01-10", paid_until: "2028-01-09",
+        pix_payload: "000201PIX", payee: "Guessanti", expires_at: "2027-01-10T13:30:00Z", simulated: false,
+      },
+    }));
+    fireEvent.click(get);
+    expect(await screen.findByText(/Charged by Guessanti|Cobrança feita por Guessanti/)).toBeTruthy();
+    expect(billing).toHaveBeenCalledWith({ action: "subscribe", plan: "annual", document: "52998224725" });
+    expect(screen.getByRole("img", { name: /Pix QR code|QR Code Pix/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Copy the Pix code|Copiar o código Pix/ })).toBeTruthy();
+  });
+
+  it("does not ask for the CPF again", async () => {
+    show(<PremiumSection />, premium({ state: "ended", trial_used: true, ...can, has_payer: true }));
+    fireEvent.click(await screen.findByRole("button", { name: /Subscribe to Premium|Assinar o Premium/ }));
+    expect(screen.queryByLabelText(/CPF or CNPJ|CPF ou CNPJ/)).toBeNull();
+    expect((screen.getByRole("button", { name: /Get the Pix|Gerar o Pix/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows the next charge, and cancels only after she confirms", async () => {
+    show(<PremiumSection />, premium({ premium: true, state: "active", until: "2027-02-09", days_left: 20, plan: "monthly",
+      ...can, can_subscribe: { monthly: false, annual: false }, subscription: sub }));
+    expect(await screen.findByText(/Next charge on 10 February|Próxima cobrança em 10 de fevereiro/)).toBeTruthy();
+    const billing = vi.spyOn(diary, "premiumBilling").mockResolvedValue(premium({ premium: true, state: "active",
+      until: "2027-02-09", days_left: 20, ...can, subscription: { ...sub, renews: false, next_charge_on: null } }));
+    fireEvent.click(screen.getByRole("button", { name: /Cancel subscription|Cancelar assinatura/ }));
+    expect(billing).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^(Cancel|Cancelar)$/ }));
+    expect(await screen.findByText(/It does not renew|Não renova/)).toBeTruthy();
+    expect(billing).toHaveBeenCalledWith({ action: "cancel" });
+  });
+
+  it("within 7 days, offers the money back", async () => {
+    show(<PremiumSection />, premium({ premium: true, state: "active", until: "2027-02-09", days_left: 30,
+      ...can, subscription: { ...sub, refund_until: "2027-01-16" } }));
+    fireEvent.click(await screen.findByRole("button", { name: /Get it back until|Receba de volta até/ }));
+    expect(screen.getByText(/Premium ends today|O Premium termina hoje/)).toBeTruthy();
+  });
+
+  it("when the Pix failed, says how long it keeps trying", async () => {
+    show(<PremiumSection />, premium({ premium: true, state: "grace", until: "2027-02-17", days_left: 7,
+      ...can, subscription: { ...sub, failed: true } }));
+    expect(await screen.findByText(/did not go through|não foi pago/)).toBeTruthy();
+    expect(screen.getByText(/17 (February|de fevereiro)/)).toBeTruthy();
+  });
+
+  it("paid in the trial: the subscription waits for the trial to end", async () => {
+    show(<PremiumSection />, premium({ premium: true, state: "trial", until: "2027-01-09", days_left: 5, trial_used: true,
+      ...can, subscription: sub }));
+    expect(await screen.findByText(/It starts on 10 January|Começa em 10 de janeiro/)).toBeTruthy();
+  });
+
+  it("the simulator shows only for a simulated subscription", async () => {
+    show(<PremiumSection />, premium({ premium: true, state: "active", until: "2027-02-09", days_left: 20, ...can,
+      subscription: sub, simulated: true }));
+    expect(await screen.findByText("Simulador (só no dev)")).toBeTruthy();
+    const billing = vi.spyOn(diary, "premiumBilling").mockResolvedValue(premium({ premium: true, state: "active", ...can, subscription: sub, simulated: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Cobrança falhou (sem saldo)" }));
+    await waitFor(() => expect(billing).toHaveBeenCalledWith({ action: "simulate", what: "charge_fails" }));
+  });
+
+  it("no simulator for a real one", async () => {
+    show(<PremiumSection />, premium({ premium: true, state: "active", until: "2027-02-09", days_left: 20, ...can, subscription: sub }));
+    await screen.findByText(/Next charge|Próxima cobrança/);
+    expect(screen.queryByText("Simulador (só no dev)")).toBeNull();
   });
 });

@@ -407,7 +407,65 @@ export interface DiaryPremium {
   offer: { open: boolean; monthly_cents: number | null; annual_cents: number | null; trial_days: number };
   /** Her campaign's milestones that give Premium (20270207); absent before that migration. */
   milestones?: PremiumMilestone[];
+  /** What she pays (20270212), whether or not it gives Premium today; absent before that migration. */
+  subscription?: PremiumSubscription | null;
+  can_subscribe?: { monthly: boolean; annual: boolean };
+  /** The PSP already has her CPF/CNPJ: the diary does not ask again. */
+  has_payer?: boolean;
+  /** The QR code she is paying, while it is valid. */
+  checkout?: PremiumCheckout | null;
+  /** Her subscription runs on the dev simulator. */
+  simulated?: boolean;
+  payments?: PremiumPayment[];
 }
+
+export type PremiumPlan = "monthly" | "annual";
+
+export interface PremiumSubscription {
+  plan: PremiumPlan;
+  price_cents: number;
+  starts_on: string | null;
+  paid_until: string;
+  renews: boolean;
+  next_charge_on: string | null;
+  /** The last monthly charge failed and is being tried again. */
+  failed: boolean;
+  /** Until when she may have her money back (7 days from paying). */
+  refund_until: string | null;
+}
+
+export interface PremiumCheckout {
+  id: string;
+  plan: PremiumPlan;
+  price_cents: number;
+  starts_on: string;
+  paid_until: string;
+  pix_payload: string;
+  /** Who her bank will show as charging. */
+  payee: string;
+  expires_at: string;
+  simulated: boolean;
+}
+
+export interface PremiumPayment {
+  plan: PremiumPlan;
+  amount_cents: number | null;
+  due_on: string | null;
+  paid_on: string | null;
+  status: "overdue" | "received" | "refunded";
+  starts_on: string | null;
+  paid_until: string | null;
+  receipt_url: string | null;
+}
+
+/** What the dev simulator can make happen (diary-billing, simulator only). */
+export type PremiumSimulation = "pay" | "bank_refuses" | "to_due_day" | "charge_paid" | "charge_fails" | "bank_cancels";
+
+export type PremiumBillingAction =
+  | { action: "subscribe"; plan: PremiumPlan; document?: string }
+  | { action: "cancel" }
+  | { action: "refund" }
+  | { action: "simulate"; what: PremiumSimulation };
 
 export interface PremiumMilestone {
   code: string;
@@ -709,6 +767,17 @@ export const diary = {
   /** Her Premium and the offer (20270206). */
   premium: () => call<DiaryPremium>("diary_premium"),
   startPremiumTrial: () => call<DiaryPremium>("diary_premium_start_trial"),
+  /** Subscribe, cancel, have it back, or (dev) simulate: diary-billing answers with her Premium. */
+  premiumBilling: async (body: PremiumBillingAction) => {
+    const { data, error } = await diaryDb.functions.invoke<DiaryPremium>("diary-billing", { method: "POST", body });
+    if (error) {
+      const context = (error as { context?: Response }).context;
+      const code = await context?.json().then((b: { error?: string }) => b?.error).catch(() => undefined);
+      throw new Error(code ?? "billing_failed");
+    }
+    if (!data) throw new Error("billing_failed");
+    return data;
+  },
   setPayout: (destination: string) => call<DiaryRewards>("diary_payout_set", { p_destination: destination }),
   withdrawReward: () => call<DiaryRewards>("diary_reward_withdraw"),
   /** Makes the payout queue move now rather than at the next ten-minute run. Quiet on failure: the cron picks it up. */
@@ -1116,6 +1185,13 @@ export function diaryErrorText(error: unknown): string {
     ["mei_reserve_amount_invalid", { en: "Type an amount, like 20,00.", pt: "Digite um valor, como 20,00." }],
     ["mei_year_before_opening", { en: "The business did not exist yet that year.", pt: "O negócio ainda não existia nesse ano." }],
     ["premium_trial_closed", { en: "The free trial is not open right now.", pt: "O período grátis não está aberto agora." }],
+    ["premium_closed", { en: "Premium is not open for subscriptions right now.", pt: "O Premium não está aberto para assinatura agora." }],
+    ["premium_already_subscribed", { en: "You already have a subscription that renews.", pt: "Você já tem uma assinatura que renova." }],
+    ["premium_already_paid", { en: "Your Premium is paid. You can renew in its last 30 days.", pt: "Seu Premium está pago. Dá para renovar nos últimos 30 dias." }],
+    ["document_invalid", { en: "This CPF or CNPJ is not valid. Check the numbers.", pt: "Este CPF ou CNPJ não é válido. Confira os números." }],
+    ["psp_failed", { en: "The payment service did not answer. Try again in a few minutes.", pt: "O serviço de pagamento não respondeu. Tente de novo em alguns minutos." }],
+    ["refund_closed", { en: "The 7 days to have your money back are over.", pt: "Os 7 dias para receber o dinheiro de volta já passaram." }],
+    ["too_many_attempts", { en: "Too many attempts. Wait a little and try again.", pt: "Muitas tentativas. Espere um pouco e tente de novo." }],
     [/on the day or the day after/, { en: "You can record today or yesterday only.", pt: "Só dá para registrar hoje ou ontem." }],
     [/already has lines/, { en: "This day already has sales or expenses recorded.", pt: "Esse dia já tem vendas ou gastos registrados." }],
     [/nothing to record/, { en: "Add a sale or an expense, or mark the day as quiet.", pt: "Inclua uma venda ou um gasto, ou marque o dia sem movimento." }],
