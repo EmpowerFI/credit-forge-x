@@ -54,21 +54,21 @@ Primeiro sai o Premium (ramo `premium`, tudo de uma vez, depois dos testes em de
 - As metas mudam a cada desafio. O plano de janeiro é um exemplo; o sistema não pode ter as metas de janeiro fixas no código.
 - Toda meta é ligada a uma atividade no webapp e verificada automaticamente. Nada de aferição manual.
 - Na sequência de dias, o dia em que o negócio não abre conta sozinho (a regra de hoje, `20270126`).
+- "App instalado" é o mesmo que ter login no webapp: o cadastro conta como instalação. Não há detecção do celular.
 - A fase 0 começa depois que o Premium for para produção (primeira semana de janeiro, quando acabar o desafio de dezembro). O desafio começa em 18/01/2027.
 
 **Exemplo, o plano de janeiro:** o plano da jornada troca a regra atual (dias mantidos desde o D1, 1 falta por semana, dia fechado conta sozinho) por **quatro metas com prazo**. Quem cumpre as quatro no prazo conclui e recebe no vault. Os pontos (20/15/15/50) só mostram o progresso: não há pagamento parcial. Palestras não contam.
 
 | Meta | O que o Diário já tem | O que falta |
 |---|---|---|
-| 01 · até D5 (20 pts): cadastro, app instalado, meta de pró-labore | Cadastro: a conta. Pró-labore: `entrepreneurs.monthly_need_cents` (a meta do mês, "Disponível antes do seu pró-labore"). Instalação: `pwa.ts` detecta o modo instalado, mas só no navegador. | Gravar no servidor **quando** cada coisa aconteceu: hoje a meta de pró-labore não tem data, e a instalação não é gravada. Confirmação alternativa da instalação quando a detecção falha. |
+| 01 · até D5 (20 pts): cadastro, app instalado, meta de pró-labore | Cadastro e instalação: a conta com login no webapp (decisão de 23/12). Pró-labore: `entrepreneurs.monthly_need_cents` (a meta do mês, "Disponível antes do seu pró-labore"). | Gravar no servidor **quando** a meta de pró-labore foi definida (hoje não tem data). |
 | 02 · até D7 (15 pts): dias de funcionamento e horário do lembrete | `diary_businesses.open_days` e `diary_reminder_settings.remind_at` | Os dois têm valor padrão (todos os dias, 19:00), então hoje não dá para saber se ela configurou. Gravar o evento "configurou" com data. |
 | 03 · até D15 (15 pts): Conexões com oferta e procura | `match_profiles.offers` e `wants`, com `updated_at` | Registrar a data em que os dois campos ficaram preenchidos pela primeira vez (o `updated_at` muda a cada edição). |
 | 04 · até D29 (50 pts): 15 dias corridos com registro válido | `journal_days` (venda, gasto, sem movimento, fechado) e `private.journal_streak` | A sequência já conta o dia fechado sozinho (`20270126`), e assim fica. Falta "N dias seguidos até Dx", que permite recomeçar enquanto ainda dá tempo. |
 
 **O que construir (fase 0, M a G):**
 1. **Catálogo de tipos de meta**, cada um ligado a uma atividade do webapp e com parâmetros. É um catálogo fechado, sem SQL livre:
-   - cadastro concluído;
-   - app instalado;
+   - cadastro concluído (conta com login no webapp; vale também como "app instalado");
    - meta de pró-labore definida;
    - dias de funcionamento definidos;
    - horário do lembrete salvo;
@@ -77,7 +77,7 @@ Primeiro sai o Premium (ramo `premium`, tudo de uma vez, depois dos testes em de
    - dias mantidos desde o D1 com X faltas por semana (a regra de hoje, para as campanhas atuais).
    
    Tipos novos entram depois, como resumo consultado, extrato importado ou planejamento.
-2. **Eventos com data no servidor** para as atividades que hoje não guardam quando aconteceram: instalação, pró-labore, rotina e Conexões. Eles são gravados dentro das funções que ela já usa. É o começo do log de eventos da fase 1.
+2. **Eventos com data no servidor** para as atividades que hoje não guardam quando aconteceram: pró-labore, rotina e Conexões. Eles são gravados dentro das funções que ela já usa. É o começo do log de eventos da fase 1.
 3. **No console (Campaigns):** montar as metas de cada desafio. Para cada meta: o tipo, os parâmetros, o prazo (Dn), os pontos e se é obrigatória. Também se escolhe a regra de conclusão: todas as obrigatórias no prazo, ou pontos mínimos. Uma prévia mostra quantas concluiriam.
    - As metas **travam no D1**, como o plano pede ("não alterar critérios durante a campanha"). Cada campanha guarda a sua versão.
    - As campanhas atuais continuam na regra de hoje.
@@ -198,7 +198,7 @@ As fases 3 e 4 podem andar em paralelo depois da fase 2.
 
 ## 6. Decisões da fundadora (perguntar uma de cada vez, quando a fase começar)
 
-0. **Fase 0:** como a instalação é confirmada quando a detecção falha, e se a regra de conclusão por pontos mínimos entra já ou depois. (Já decidido: metas configuráveis por desafio, só atividades do webapp, dia fechado conta, começa depois do Premium, D1 em 18/01/2027.)
+0. **Fase 0:** se a regra de conclusão por pontos mínimos entra já ou depois. (Já decidido: metas configuráveis por desafio, só atividades do webapp, instalação = ter login, dia fechado conta, começa depois do Premium, D1 em 18/01/2027.)
 1. **Fase 1:** quais naturezas de entrada aparecem para ela (lista curta) e se a escolha é obrigatória.
 2. **Fase 2:** os pesos, limiares e metas essenciais da primeira coorte com metas (o exemplo do documento: 40/25/15/10/10, conclusão com 80%).
 3. **Fase 2:** as campanhas em andamento ficam na versão 1 (dias mantidos) até o fim? (recomendado: sim)
