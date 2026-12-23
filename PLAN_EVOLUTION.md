@@ -48,30 +48,50 @@ Primeiro sai o Premium (ramo `premium`, tudo de uma vez, depois dos testes em de
 
 ---
 
-## 3. Desafio 30 Dias, Janeiro 2027
+## 3. Fase 0 — Metas configuráveis por desafio (primeiro uso: Desafio 30 Dias, D1 = 18/01/2027)
 
-O plano da jornada troca a regra atual (dias mantidos desde o D1, 1 falta por semana, dia fechado conta sozinho) por **quatro metas com prazo**. Quem cumpre as quatro no prazo conclui e recebe no vault. Os pontos (20/15/15/50) só mostram o progresso: não há pagamento parcial. Palestras não contam.
+**Decisões de 23/12/2026:**
+- As metas mudam a cada desafio. O plano de janeiro é um exemplo; o sistema não pode ter as metas de janeiro fixas no código.
+- Toda meta é ligada a uma atividade no webapp e verificada automaticamente. Nada de aferição manual.
+- Na sequência de dias, o dia em que o negócio não abre conta sozinho (a regra de hoje, `20270126`).
+- A fase 0 começa depois que o Premium for para produção (primeira semana de janeiro, quando acabar o desafio de dezembro). O desafio começa em 18/01/2027.
+
+**Exemplo, o plano de janeiro:** o plano da jornada troca a regra atual (dias mantidos desde o D1, 1 falta por semana, dia fechado conta sozinho) por **quatro metas com prazo**. Quem cumpre as quatro no prazo conclui e recebe no vault. Os pontos (20/15/15/50) só mostram o progresso: não há pagamento parcial. Palestras não contam.
 
 | Meta | O que o Diário já tem | O que falta |
 |---|---|---|
 | 01 · até D5 (20 pts): cadastro, app instalado, meta de pró-labore | Cadastro: a conta. Pró-labore: `entrepreneurs.monthly_need_cents` (a meta do mês, "Disponível antes do seu pró-labore"). Instalação: `pwa.ts` detecta o modo instalado, mas só no navegador. | Gravar no servidor **quando** cada coisa aconteceu: hoje a meta de pró-labore não tem data, e a instalação não é gravada. Confirmação alternativa da instalação quando a detecção falha. |
 | 02 · até D7 (15 pts): dias de funcionamento e horário do lembrete | `diary_businesses.open_days` e `diary_reminder_settings.remind_at` | Os dois têm valor padrão (todos os dias, 19:00), então hoje não dá para saber se ela configurou. Gravar o evento "configurou" com data. |
 | 03 · até D15 (15 pts): Conexões com oferta e procura | `match_profiles.offers` e `wants`, com `updated_at` | Registrar a data em que os dois campos ficaram preenchidos pela primeira vez (o `updated_at` muda a cada edição). |
-| 04 · até D29 (50 pts): 15 dias corridos com registro válido | `journal_days` (venda, gasto, sem movimento, fechado) e `private.journal_streak` | A sequência hoje conta o dia fechado **automaticamente** pelos dias de funcionamento (`20270126`). O plano diz para não contar ausência como dia cumprido e pede uma confirmação simples. Precisa de decisão. Também falta a regra "começar ou recomeçar até D15". |
+| 04 · até D29 (50 pts): 15 dias corridos com registro válido | `journal_days` (venda, gasto, sem movimento, fechado) e `private.journal_streak` | A sequência já conta o dia fechado sozinho (`20270126`), e assim fica. Falta "N dias seguidos até Dx", que permite recomeçar enquanto ainda dá tempo. |
 
-**O que construir (fase 0, M):**
-1. Eventos com data no servidor, só os quatro que as metas precisam (`app_installed`, `pay_goal_set`, `routine_set`, `conexoes_filled`). É o começo do log de eventos da fase 1.
-2. A regra do desafio como **versão 2** da conclusão, presa à campanha de janeiro. As campanhas atuais continuam na versão 1 (dias mantidos). `private.campaign_progress` passa a ler a versão da campanha; o `campaign-attest` e o vault continuam lendo a mesma lista de concluintes.
-3. No Diário, na tela de progresso que já existe: as quatro metas com estado, pontos e prazo, e a sequência de dias. Mostra o próximo passo, um de cada vez.
-4. Lembretes automáticos (push) para metas pendentes: antes do D5, antes do D15 e quando a sequência quebra a tempo de recomeçar.
-5. No painel do patrocinador e no console: o % de cada meta no prazo e a conclusão integral, sempre com o denominador (iniciantes e inscritas), e a continuidade 7 e 30 dias depois.
-6. Apuração no D30: lista de elegíveis sem duplicidade, com registro de confirmação e pagamento (`program_reward_payments` já existe).
+**O que construir (fase 0, M a G):**
+1. **Catálogo de tipos de meta**, cada um ligado a uma atividade do webapp e com parâmetros. É um catálogo fechado, sem SQL livre:
+   - cadastro concluído;
+   - app instalado;
+   - meta de pró-labore definida;
+   - dias de funcionamento definidos;
+   - horário do lembrete salvo;
+   - Conexões com oferta e procura;
+   - N dias seguidos com registro até Dx (dia fechado conta);
+   - dias mantidos desde o D1 com X faltas por semana (a regra de hoje, para as campanhas atuais).
+   
+   Tipos novos entram depois, como resumo consultado, extrato importado ou planejamento.
+2. **Eventos com data no servidor** para as atividades que hoje não guardam quando aconteceram: instalação, pró-labore, rotina e Conexões. Eles são gravados dentro das funções que ela já usa. É o começo do log de eventos da fase 1.
+3. **No console (Campaigns):** montar as metas de cada desafio. Para cada meta: o tipo, os parâmetros, o prazo (Dn), os pontos e se é obrigatória. Também se escolhe a regra de conclusão: todas as obrigatórias no prazo, ou pontos mínimos. Uma prévia mostra quantas concluiriam.
+   - As metas **travam no D1**, como o plano pede ("não alterar critérios durante a campanha"). Cada campanha guarda a sua versão.
+   - As campanhas atuais continuam na regra de hoje.
+4. **Cálculo no servidor:** `private.campaign_progress` passa a ler as metas da campanha. O `campaign-attest` e o vault continuam lendo a mesma lista de concluintes, e o contrato não muda.
+5. **No Diário, na tela de progresso que já existe:** cada meta com o estado, os pontos e o prazo. Ela vê o próximo passo, um de cada vez.
+6. **Avisos automáticos no celular para metas pendentes:** perto do prazo de cada meta, e quando a sequência quebra enquanto ainda há tempo de recomeçar.
+7. **No painel do patrocinador:** o % de cada meta no prazo e a conclusão integral, sempre com o denominador (iniciantes e inscritas), e a continuidade 7 e 30 dias depois.
+8. **Apuração:** a lista de elegíveis, sem duplicidade e com registro de pagamento (`program_reward_payments` já existe).
 
-**Ordem:** o D1 precisa da fase 0 em produção. Se o Premium não estiver pronto antes, a fase 0 sai do `main` sozinha, testada em dev, sem esperar o Premium.
+**Prazo:** o Premium vai para produção na primeira semana de janeiro, e o D1 é 18/01. Sobram cerca de 10 dias para construir, testar em dev e publicar. É apertado. Se não couber tudo, priorizar os itens 1 a 5 (sem eles o desafio não roda); os avisos e o painel podem entrar na primeira semana do desafio.
 
 ---
 
-## 4. Fases de desenvolvimento
+## 4. Fases seguintes
 
 O tamanho indica esforço relativo: **P** = alguns dias, **M** = 1 a 2 semanas, **G** = 3 semanas ou mais.
 
@@ -91,7 +111,9 @@ O tamanho indica esforço relativo: **P** = alguns dias, **M** = 1 a 2 semanas, 
 
 Testes: pgTAP para eventos (unicidade e semana), natureza e deduplicação; testes da interface para a escolha da natureza.
 
-### Fase 2 — Motor de metas (G)
+### Fase 2 — Motor de metas, ampliação da fase 0 (G)
+A fase 0 já entrega o catálogo, as metas por campanha travadas no D1 e o cálculo. A fase 2 acrescenta pesos com percentual mínimo, a regra de "não se aplica", os tipos de meta que dependem da fase 1 e a fila de exceções.
+
 1. **Definição por campanha:** `campaign_rule_versions` (JSON validado no servidor). Cada meta tem tipo, limiar, janela, peso, se é essencial e a regra de não aplicabilidade. Depois de publicada, a versão é imutável, e a coorte fica presa à versão em que entrou.
 2. **Metas iniciais** (catálogo fechado, sem SQL livre):
    - dias válidos em N semanas;
@@ -159,8 +181,8 @@ O contrato `empowerfi-rewards` continua como está: quem conclui recebe na carte
 
 | Ordem | Fase | Marco do documento |
 |---|---|---|
-| 0 | Fase 0, Desafio de Janeiro (antes do D1) | — |
-| 0 | Premium em produção (já em teste; pode vir depois do D1) | — |
+| 0 | Premium em produção (1ª semana de janeiro) | — |
+| 0 | Fase 0, metas configuráveis, em produção antes de 18/01/2027 | M0 |
 | 1 | Fase 1, base de dados das metas | M0 |
 | 2 | Fase 2, motor de metas | M0 |
 | 3 | Fase 3, indicadores P0 | M0 |
@@ -176,7 +198,7 @@ As fases 3 e 4 podem andar em paralelo depois da fase 2.
 
 ## 6. Decisões da fundadora (perguntar uma de cada vez, quando a fase começar)
 
-0. **Fase 0 (Desafio de Janeiro):** a data do D1; se o dia fechado conta sozinho na sequência de 15 dias ou só com confirmação; como ela confirma a instalação quando a detecção falha; se a fase 0 sai antes do Premium; valor, meio e prazo de pagamento.
+0. **Fase 0:** como a instalação é confirmada quando a detecção falha, e se a regra de conclusão por pontos mínimos entra já ou depois. (Já decidido: metas configuráveis por desafio, só atividades do webapp, dia fechado conta, começa depois do Premium, D1 em 18/01/2027.)
 1. **Fase 1:** quais naturezas de entrada aparecem para ela (lista curta) e se a escolha é obrigatória.
 2. **Fase 2:** os pesos, limiares e metas essenciais da primeira coorte com metas (o exemplo do documento: 40/25/15/10/10, conclusão com 80%).
 3. **Fase 2:** as campanhas em andamento ficam na versão 1 (dias mantidos) até o fim? (recomendado: sim)
