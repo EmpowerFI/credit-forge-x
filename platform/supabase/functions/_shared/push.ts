@@ -118,6 +118,42 @@ export function premiumAlertNotification(kind: PremiumAlertKind, alertId: string
 /** A notice about today is no use tomorrow. */
 export const PREMIUM_ALERT_TTL_SECONDS = 24 * 60 * 60;
 
+/** The campaign goal notices (20270217). */
+export type GoalAlertKind = "goal_soon" | "goal_last" | "streak_broken";
+export type GoalAction = "signup" | "pay_goal" | "open_days" | "reminder" | "conexoes";
+
+/** Where each thing a goal asks for is done, as the diary's goalSteps.ts. */
+const GOAL_STEP: Record<GoalAction, { url: string; body: string }> = {
+  signup: { url: "/app/diario/perfil/dados", body: "Complete seu cadastro no Diário." },
+  pay_goal: { url: "/app/diario/perfil/negocio", body: "Defina sua meta de pró-labore no Diário." },
+  open_days: { url: "/app/diario/perfil/negocio", body: "Defina os dias em que seu negócio abre." },
+  reminder: { url: "/app/diario/perfil/lembretes", body: "Escolha o horário do seu lembrete." },
+  conexoes: { url: "/app/diario/conexoes", body: "Preencha o que você oferece e procura em Conexões." },
+};
+
+/**
+ * A notice about a goal of her campaign: its title, as the console wrote it,
+ * and its day; nothing of hers. A tap opens where the next step is done.
+ */
+export function goalAlertNotification(
+  kind: GoalAlertKind, alertId: string, title: string, dueOn: string, action: GoalAction | null,
+): Notification {
+  const aviso = `aviso=${encodeURIComponent(alertId)}`;
+  const tag = "diario-meta";
+  if (kind === "streak_broken") {
+    return { title: "Sua sequência recomeçou", body: `Ainda dá tempo para a meta "${title}". Registre o dia hoje.`, url: `/app/diario?${aviso}`, tag };
+  }
+  const step = action ? GOAL_STEP[action] : null;
+  const url = `${step?.url ?? "/app/diario"}?${aviso}`;
+  const body = step?.body ?? "Veja o que falta no Diário.";
+  if (kind === "goal_last") return { title: `Hoje é o último dia da meta "${title}"`, body, url, tag };
+  const [, mm, dd] = dueOn.split("-");
+  return { title: `A meta "${title}" vai até ${dd}/${mm}`, body, url, tag };
+}
+
+/** A notice about today is no use tomorrow. */
+export const GOAL_ALERT_TTL_SECONDS = 24 * 60 * 60;
+
 export function testNotification(): Notification {
   return {
     title: "Notificações ativadas ✅",

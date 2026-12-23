@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  decodeVapidKeys, isPushService, meiAlertNotification, outcomeOf, premiumAlertNotification, reminderNotification,
+  decodeVapidKeys, goalAlertNotification, isPushService, meiAlertNotification, outcomeOf, premiumAlertNotification, reminderNotification,
   testNotification,
 } from "./push.ts";
 
@@ -76,5 +76,21 @@ Deno.test("a Premium notice names the day it ends, never a price, and opens the 
     assert(!/R\$|\d+,\d\d/.test(n.title + n.body), `no price in: ${n.title} ${n.body}`);
     assertEquals(n.tag, "diario-premium");
     assert(n.title.length <= 60, `short enough for a lock screen: ${n.title}`);
+  }
+});
+
+Deno.test("a goal notice names the goal and its day, and opens where the next step is done", () => {
+  const soon = goalAlertNotification("goal_soon", "g1", "Organize sua rotina", "2027-01-24", "open_days");
+  assertEquals(soon.title, 'A meta "Organize sua rotina" vai até 24/01');
+  assertEquals(soon.url, "/app/diario/perfil/negocio?aviso=g1");
+  const last = goalAlertNotification("goal_last", "g2", "Dê o primeiro passo", "2027-01-22", "pay_goal");
+  assertEquals(last.title, 'Hoje é o último dia da meta "Dê o primeiro passo"');
+  assertEquals(last.body, "Defina sua meta de pró-labore no Diário.");
+  const broken = goalAlertNotification("streak_broken", "g3", "Construa um hábito", "2027-02-15", null);
+  assertEquals(broken.url, "/app/diario?aviso=g3");
+  assert(broken.body.includes("Construa um hábito"));
+  for (const n of [soon, last, broken]) {
+    assertEquals(n.tag, "diario-meta");
+    assert(!/R\$|\d+,\d\d/.test(n.title + n.body), `no amount in: ${n.title} ${n.body}`);
   }
 });
