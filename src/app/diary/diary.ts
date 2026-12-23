@@ -30,6 +30,7 @@ export const PROFILE_KEY = ["diary", "profile"] as const;
 
 /** Her businesses (20270128). Not under "history": switching business does not refetch the list. */
 export const BUSINESSES_KEY = ["diary", "businesses"] as const;
+export const PREMIUM_KEY = ["diary", "premium"] as const;
 
 /** What a business is: each of hers has its own (20270128). Only the first may go unnamed. */
 export interface BusinessProfile {
@@ -385,6 +386,204 @@ export interface HistoryEntry {
 }
 
 /**
+ * Her Diário Premium (20270206). state: paid (active or grace, from phase 2),
+ * trial, comp (given by EmpowerFI or by a campaign milestone), ended (she had
+ * it and it is over) or none. remind: a trial with 8 days or fewer left.
+ * offer: whether Premium is offered at all, and its price; closed, the diary
+ * shows nothing of Premium to whoever never had it.
+ */
+export interface DiaryPremium {
+  premium: boolean;
+  state: "active" | "grace" | "trial" | "comp" | "ended" | "none";
+  until: string | null;
+  days_left: number | null;
+  remind: boolean;
+  trial_used: boolean;
+  trial_started_on: string | null;
+  trial_ends_on: string | null;
+  plan: "monthly" | "annual" | null;
+  comp_source: "console" | "campaign" | null;
+  comp_campaign: string | null;
+  offer: { open: boolean; monthly_cents: number | null; annual_cents: number | null; trial_days: number };
+  /** Her campaign's milestones that give Premium (20270207); absent before that migration. */
+  milestones?: PremiumMilestone[];
+  /** What she pays (20270212), whether or not it gives Premium today; absent before that migration. */
+  subscription?: PremiumSubscription | null;
+  can_subscribe?: { monthly: boolean; annual: boolean };
+  /** The PSP already has her CPF/CNPJ: the diary does not ask again. */
+  has_payer?: boolean;
+  /** The QR code she is paying, while it is valid. */
+  checkout?: PremiumCheckout | null;
+  /** Her subscription runs on the dev simulator. */
+  simulated?: boolean;
+  payments?: PremiumPayment[];
+}
+
+export type PremiumPlan = "monthly" | "annual";
+
+export interface PremiumSubscription {
+  plan: PremiumPlan;
+  price_cents: number;
+  starts_on: string | null;
+  paid_until: string;
+  renews: boolean;
+  next_charge_on: string | null;
+  /** The last monthly charge failed and is being tried again. */
+  failed: boolean;
+  /** Until when she may have her money back (7 days from paying). */
+  refund_until: string | null;
+}
+
+export interface PremiumCheckout {
+  id: string;
+  plan: PremiumPlan;
+  price_cents: number;
+  starts_on: string;
+  paid_until: string;
+  pix_payload: string;
+  /** Who her bank will show as charging. */
+  payee: string;
+  expires_at: string;
+  simulated: boolean;
+}
+
+export interface PremiumPayment {
+  plan: PremiumPlan;
+  amount_cents: number | null;
+  due_on: string | null;
+  paid_on: string | null;
+  status: "overdue" | "received" | "refunded";
+  starts_on: string | null;
+  paid_until: string | null;
+  receipt_url: string | null;
+  /** Her nota fiscal once the city authorized it (20270215); the simulator's has no PDF. */
+  invoice?: { number: string | null; url: string | null } | null;
+}
+
+/** What the dev simulator can make happen (diary-billing, simulator only). */
+export type PremiumSimulation = "pay" | "bank_refuses" | "to_due_day" | "charge_paid" | "charge_fails" | "bank_cancels";
+
+export type PremiumBillingAction =
+  | { action: "subscribe"; plan: PremiumPlan; document?: string }
+  | { action: "cancel" }
+  | { action: "refund" }
+  | { action: "simulate"; what: PremiumSimulation };
+
+export interface PremiumMilestone {
+  code: string;
+  title: string;
+  threshold_days: number;
+  days: number;
+  earned: boolean;
+}
+
+/** A business's CNPJ data (20270208), from the registry or typed by her. */
+export interface MeiFiscal {
+  cnpj: string;
+  legal_name: string | null;
+  cnae_code: string | null;
+  cnae_text: string | null;
+  opened_on: string | null;
+  is_mei: boolean | null;
+  activities: ("comercio" | "industria" | "servicos")[];
+  source: "typed" | "brasilapi" | "minhareceita" | "cnpja";
+  updated_at: string;
+}
+
+/**
+ * A business's MEI year (20270208): the limit (proportional in the opening
+ * year), revenue so far by competência month by month, and how near the
+ * limit it is. Businesses sharing a CNPJ share the limit.
+ */
+export interface DiaryMei {
+  business_id: string;
+  fiscal: MeiFiscal | null;
+  year: number;
+  today: string;
+  limit_cents: number;
+  proportional: boolean;
+  sales_cents: number;
+  months: { month: number; cents: number }[];
+  shared_businesses: number;
+  level: "ok" | "near" | "over" | "far_over";
+}
+
+export type MeiFiscalInput = Partial<Omit<MeiFiscal, "updated_at">> & { cnpj: string };
+
+export type MeiActivity = MeiFiscal["activities"][number];
+
+/** One activity's month in the monthly report: the total, and how much had a nota fiscal. */
+export interface MeiReportLine { total_cents: number; with_nf_cents: number; without_nf_cents: number }
+
+/** A report she made (20270209), frozen as it was: readable with or without Premium (D7). */
+export interface MeiReport {
+  id: string;
+  kind: "month" | "dasn";
+  business_id: string;
+  cnpj: string;
+  legal_name: string | null;
+  year: number;
+  month: number | null;
+  total_cents: number;
+  lines: Partial<Record<MeiActivity, MeiReportLine>> & { icms_cents?: number; iss_cents?: number; had_employee?: boolean };
+  partial: boolean;
+  generated_at: string;
+}
+
+/** The month as the report will show it, and the report she already made for it. */
+export interface MeiReportDraft {
+  business_id: string;
+  year: number;
+  month: number;
+  total_cents: number;
+  activities: MeiActivity[];
+  partial: boolean;
+  saved: MeiReport | null;
+}
+
+/** The year's DASN-SIMEI as the diary sees it. months_missing: months with sales and no up-to-date report. */
+export interface DasnDraft {
+  business_id: string;
+  year: number;
+  total_cents: number;
+  activities: MeiActivity[];
+  icms_cents: number;
+  months_missing: number[];
+  partial: boolean;
+  deadline: string;
+  saved: MeiReport | null;
+}
+
+/** The DAS of a year, as the table by year gives it (20270210). estimated: the year is not filled in yet. */
+export interface MeiDasValue {
+  year: number;
+  from_year: number;
+  estimated: boolean;
+  inss_cents: number;
+  icms_cents: number;
+  iss_cents: number;
+  extra_cents: number;
+  total_cents: number | null;
+}
+
+/** Meu MEI's DAS card (20270210): the next DAS, last month's if overdue, the DASN and her notices. */
+export interface MeiDas {
+  business_id: string;
+  cnpj: string;
+  today: string;
+  activities: MeiActivity[];
+  pgmei_url: string;
+  dasn_url: string;
+  next: {
+    year: number; month: number; due_on: string; value: MeiDasValue | null; paid_on: string | null;
+    reserved_cents: number; weeks_left: number; per_week_cents: number;
+  };
+  overdue: { year: number; month: number; due_on: string } | null;
+  dasn: { year: number; deadline: string; sent_on: string | null } | null;
+  alerts: { enabled: boolean; has_device: boolean };
+}
+
+/**
  * Her Atestado de engajamento (20270203): building until sixty days of diary,
  * issued at sixty, complete at ninety. An attestation that she kept her diary,
  * never of credit.
@@ -535,12 +734,52 @@ export const diary = {
   statement: (period?: string) => call<MonthStatement>("diary_month_statement", { ...(period ? { p_period: period } : {}), ...biz() }),
   /** Her Atestado de engajamento (20270203): her days, and the chosen business's money since her diary began. */
   attestation: () => call<Attestation>("diary_attestation", biz()),
+  /** The chosen business's MEI year (20270208). Free (D6). */
+  mei: (year?: number) => call<DiaryMei>("diary_mei", { ...(year ? { p_year: year } : {}), ...biz() }),
+  setFiscal: (businessId: string, p: MeiFiscalInput) =>
+    call<DiaryMei>("diary_business_fiscal_set", { p_business_id: businessId, p }),
+  /** The monthly report and the DASN (20270209). Making one is Premium; reading one is not. */
+  meiReportDraft: (year: number, month: number) =>
+    call<MeiReportDraft>("diary_mei_report_draft", { p_year: year, p_month: month, p_business_id: selectedBusiness ?? null }),
+  meiReportSave: (businessId: string, year: number, month: number, lines: Partial<Record<MeiActivity, { total_cents?: number; with_nf_cents: number }>>) =>
+    call<MeiReport>("diary_mei_report_save", { p_business_id: businessId, p_year: year, p_month: month, p_lines: lines }),
+  dasnDraft: (year: number) => call<DasnDraft>("diary_dasn_draft", { p_year: year, p_business_id: selectedBusiness ?? null }),
+  dasnSave: (businessId: string, year: number, p: { icms_cents: number; had_employee: boolean }) =>
+    call<MeiReport>("diary_dasn_save", { p_business_id: businessId, p_year: year, p }),
+  meiReports: () => call<MeiReport[]>("diary_mei_reports", biz()),
+  meiReport: (id: string) => call<MeiReport>("diary_mei_report", { p_id: id }),
+  /** The DAS and DASN calendar and the DAS reserve (20270210). The reserve is Premium; the rest is free. */
+  meiDas: () => call<MeiDas>("diary_mei_das", biz()),
+  meiDasPaid: (businessId: string, year: number, month: number, paid: boolean) =>
+    call<MeiDas>("diary_mei_das_paid", { p_business_id: businessId, p_year: year, p_month: month, p_paid: paid }),
+  meiDasReserve: (businessId: string, year: number, month: number, addCents: number) =>
+    call<MeiDas>("diary_mei_das_reserve", { p_business_id: businessId, p_year: year, p_month: month, p_add_cents: addCents }),
+  meiDasnSent: (businessId: string, year: number, sent: boolean) =>
+    call<MeiDas>("diary_mei_dasn_sent", { p_business_id: businessId, p_year: year, p_sent: sent }),
+  setMeiAlerts: (on: boolean) => call<null>("diary_mei_alerts_set", { p_enabled: on }),
   monthExport: (period: string) => call<MonthExport>("diary_month_export", { p_period: period, ...biz() }),
+  /** Projections and the export of a period (20270211), Premium. */
+  projection: () => call<Projection>("diary_projection", biz()),
+  periodExport: (from: string, to: string) => call<PeriodExport>("diary_period_export", { p_from: from, p_to: to, ...biz() }),
   setMonthlyNeed: (cents: number | null) => call<number | null>("diary_monthly_need_set", { p_cents: cents, ...biz() }),
   setOpenDays: (days: number[]) => call<number[]>("diary_open_days_set", { p_days: days, ...biz() }),
   setAiReading: (on: boolean) => call<boolean>("diary_ai_reading_set", { p_on: on }),
   readings: (limit = 12) => call<WeekReading[]>("diary_readings", { p_limit: limit }),
   rewards: () => call<DiaryRewards>("diary_rewards"),
+  /** Her Premium and the offer (20270206). */
+  premium: () => call<DiaryPremium>("diary_premium"),
+  startPremiumTrial: () => call<DiaryPremium>("diary_premium_start_trial"),
+  /** Subscribe, cancel, have it back, or (dev) simulate: diary-billing answers with her Premium. */
+  premiumBilling: async (body: PremiumBillingAction) => {
+    const { data, error } = await diaryDb.functions.invoke<DiaryPremium>("diary-billing", { method: "POST", body });
+    if (error) {
+      const context = (error as { context?: Response }).context;
+      const code = await context?.json().then((b: { error?: string }) => b?.error).catch(() => undefined);
+      throw new Error(code ?? "billing_failed");
+    }
+    if (!data) throw new Error("billing_failed");
+    return data;
+  },
   setPayout: (destination: string) => call<DiaryRewards>("diary_payout_set", { p_destination: destination }),
   withdrawReward: () => call<DiaryRewards>("diary_reward_withdraw"),
   /** Makes the payout queue move now rather than at the next ten-minute run. Quiet on failure: the cron picks it up. */
@@ -611,6 +850,53 @@ export interface MonthExport {
   lines?: ExportLine[];
   quiet_days?: string[];
   summary?: MonthStatement;
+}
+
+/** Her year at its pace and the next three months of cash (diary_projection, 20270211). */
+export interface Projection {
+  business_id: string;
+  today: string;
+  is_mei: boolean;
+  year: {
+    status: "ok" | "too_early";
+    year: number;
+    since?: string;
+    sales_cents: number;
+    projected_cents?: number;
+    limit_cents: number | null;
+    crosses_on?: string | null;
+    room_per_month_cents?: number | null;
+    level?: "ok" | "near" | "will_cross" | "over" | null;
+    days?: number;
+  };
+  cash: {
+    history_months: number;
+    usual_in_cents: number;
+    usual_out_cents: number;
+    months: ProjectedMonth[];
+  };
+}
+
+export interface ProjectedMonth {
+  period: string;
+  done_in_cents: number;
+  done_out_cents: number;
+  scheduled_in_cents: number;
+  scheduled_out_cents: number;
+  usual_in_cents: number;
+  usual_out_cents: number;
+  in_cents: number;
+  out_cents: number;
+  balance_cents: number;
+}
+
+/** Months from one to another in one file (diary_period_export, 20270211): every line, each month marked. */
+export interface PeriodExport {
+  from: string;
+  to: string;
+  months: (Omit<MonthExport, "lines" | "quiet_days"> & { summary: MonthStatement })[];
+  lines: ExportLine[];
+  quiet_days: string[];
 }
 
 export interface ExportLine {
@@ -880,6 +1166,34 @@ export function diaryErrorText(error: unknown): string {
     ["not_signed_in", { en: "Your session ended. Sign in again.", pt: "Sua sessão terminou. Entre de novo." }],
     ["forbidden", { en: "This e-mail has no access to that.", pt: "Este e-mail não tem acesso a isso." }],
     ["not_enrolled", { en: "Finish your sign-up first.", pt: "Termine o seu cadastro primeiro." }],
+    ["premium_trial_used", { en: "You have already used your free trial.", pt: "Você já usou o seu período grátis." }],
+    ["cnpj_invalid", { en: "This CNPJ is not valid. Check the numbers.", pt: "Este CNPJ não é válido. Confira os números." }],
+    ["cnae_invalid", { en: "The CNAE has seven digits.", pt: "O CNAE tem sete dígitos." }],
+    ["mei_activity_invalid", { en: "Choose what the business does.", pt: "Escolha o que o negócio faz." }],
+    ["mei_opened_in_future", { en: "The opening date cannot be in the future.", pt: "A data de abertura não pode ser no futuro." }],
+    ["premium_required", { en: "This is part of Premium.", pt: "Isto faz parte do Premium." }],
+    ["mei_cnpj_required", { en: "Save your MEI's CNPJ first, under Meu MEI.", pt: "Salve primeiro o CNPJ do seu MEI, em Meu MEI." }],
+    ["mei_activity_required", { en: "Mark what your business does (retail, manufacturing or services) under Meu MEI.", pt: "Marque o que o seu negócio faz (comércio, indústria ou serviços) em Meu MEI." }],
+    ["mei_report_split_mismatch", { en: "The activities must add up to the month's sales.", pt: "As atividades precisam somar o total de vendas do mês." }],
+    ["mei_report_amount_invalid", { en: "Check the amounts: what had a nota cannot be more than the total.", pt: "Confira os valores: o que teve nota não pode passar do total." }],
+    ["mei_period_in_future", { en: "That month has not come yet.", pt: "Esse mês ainda não chegou." }],
+    ["mei_period_before_opening", { en: "The CNPJ did not exist yet then.", pt: "O CNPJ ainda não existia nessa época." }],
+    ["dasn_employee_required", { en: "Say whether you had an employee.", pt: "Diga se você teve empregado." }],
+    ["mei_report_not_found", { en: "This report was not found.", pt: "Não encontramos este relatório." }],
+    ["period_order", { en: "The first month must come before the last.", pt: "O primeiro mês precisa vir antes do último." }],
+    ["period_too_long", { en: "Choose up to 24 months.", pt: "Escolha até 24 meses." }],
+    ["period_in_the_future", { en: "That month has not come yet.", pt: "Esse mês ainda não chegou." }],
+    ["mei_reserve_below_zero", { en: "That is more than you have set aside.", pt: "Isso é mais do que você já separou." }],
+    ["mei_reserve_amount_invalid", { en: "Type an amount, like 20,00.", pt: "Digite um valor, como 20,00." }],
+    ["mei_year_before_opening", { en: "The business did not exist yet that year.", pt: "O negócio ainda não existia nesse ano." }],
+    ["premium_trial_closed", { en: "The free trial is not open right now.", pt: "O período grátis não está aberto agora." }],
+    ["premium_closed", { en: "Premium is not open for subscriptions right now.", pt: "O Premium não está aberto para assinatura agora." }],
+    ["premium_already_subscribed", { en: "You already have a subscription that renews.", pt: "Você já tem uma assinatura que renova." }],
+    ["premium_already_paid", { en: "Your Premium is paid. You can renew in its last 30 days.", pt: "Seu Premium está pago. Dá para renovar nos últimos 30 dias." }],
+    ["document_invalid", { en: "This CPF or CNPJ is not valid. Check the numbers.", pt: "Este CPF ou CNPJ não é válido. Confira os números." }],
+    ["psp_failed", { en: "The payment service did not answer. Try again in a few minutes.", pt: "O serviço de pagamento não respondeu. Tente de novo em alguns minutos." }],
+    ["refund_closed", { en: "The 7 days to have your money back are over.", pt: "Os 7 dias para receber o dinheiro de volta já passaram." }],
+    ["too_many_attempts", { en: "Too many attempts. Wait a little and try again.", pt: "Muitas tentativas. Espere um pouco e tente de novo." }],
     [/on the day or the day after/, { en: "You can record today or yesterday only.", pt: "Só dá para registrar hoje ou ontem." }],
     [/already has lines/, { en: "This day already has sales or expenses recorded.", pt: "Esse dia já tem vendas ou gastos registrados." }],
     [/nothing to record/, { en: "Add a sale or an expense, or mark the day as quiet.", pt: "Inclua uma venda ou um gasto, ou marque o dia sem movimento." }],
