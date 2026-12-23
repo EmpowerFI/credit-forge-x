@@ -325,6 +325,30 @@ export interface CampaignReward {
   kept: number;
   completed: boolean;
   paid_at: string | null;
+  /** A campaign with its own goals (20270216): each, in order. Null for a campaign with none. */
+  goals?: CampaignGoal[] | null;
+}
+
+/** Something she does in the web app that a campaign's goal asks for (20270216). */
+export type GoalAction = "signup" | "pay_goal" | "open_days" | "reminder" | "conexoes";
+
+/** One goal of her campaign and where she stands on it (20270216). */
+export interface CampaignGoal {
+  code: string;
+  title: string;
+  kind: "actions" | "streak";
+  points: number;
+  required: boolean;
+  /** The goal's last day, inclusive. */
+  due_on: string;
+  met: boolean;
+  /** Actions done, or the days of her current run, out of target. */
+  progress: number;
+  target: number;
+  /** She can still meet it. */
+  reachable: boolean;
+  /** For actions: the ones not done yet, in order. */
+  pending: GoalAction[] | null;
 }
 
 export interface Progress {

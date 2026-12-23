@@ -4,6 +4,8 @@ import { ChevronRight, Trophy } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { tr } from "../i18n";
 import { LeaveCampaign, MyRewards, OpenCampaigns, RewardPayout } from "./Campaigns";
+import { GoalsProgress } from "./Goals";
+import { goalPoints, goalShare } from "./goalSteps";
 import { PremiumMilestones } from "./Premium";
 import {
   type CampaignReward, ddmm, diary, type DiaryProfile, openDaysOf, PROFILE_KEY, progressIcon, rewardMoney,
@@ -37,6 +39,15 @@ function RewardAmount({ r }: { r: CampaignReward }) {
 function rewardStatus(r: CampaignReward) {
   if (r.paid_at) return tr({ en: "Paid. Thank you for keeping every day!", pt: "Recompensa paga. Parabéns por registrar todos os dias!" });
   if (r.completed) return tr({ en: "You completed it! EmpowerFI will send your reward.", pt: "Você completou! A EmpowerFI vai enviar a sua recompensa." });
+  if (r.goals?.length) {
+    if (r.on_track === false) {
+      return tr({
+        en: "This campaign's reward is out of reach: a goal passed its day. Keep recording for your history.",
+        pt: "A recompensa desta campanha não está mais ao seu alcance: uma meta passou do prazo. Continue registrando pelo seu histórico.",
+      });
+    }
+    return tr({ en: "Meet every goal by its day to receive it.", pt: "Cumpra todas as metas no prazo para receber." });
+  }
   if (r.on_track === false) {
     return tr({
       en: "This campaign's reward is out of reach: a week had more than one day without a record. Keep recording for your history.",
@@ -57,6 +68,8 @@ function rewardStatus(r: CampaignReward) {
 export function ChallengeCard({ profile }: { profile: DiaryProfile }) {
   const { reward: r } = useCampaignReward(profile);
   if (!r) return null;
+  const goals = r.goals?.length ? r.goals : null;
+  const pts = goals ? goalPoints(goals) : null;
   return (
     <Link to="/app/diario/desafios" data-tour="week"
       className="block space-y-2 rounded-xl border border-border bg-card px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -64,11 +77,17 @@ export function ChallengeCard({ profile }: { profile: DiaryProfile }) {
         <Trophy size={16} className="shrink-0 text-gold" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate font-semibold">{profile.campaign!.name}</span>
         <span className="shrink-0 font-ui font-semibold tabular-nums">
-          {tr({ en: `${r.kept} of ${r.open_days} days`, pt: `${r.kept} de ${r.open_days} dias` })}
+          {goals && pts
+            ? pts.total > 0
+              ? tr({ en: `${pts.earned} of ${pts.total} pts`, pt: `${pts.earned} de ${pts.total} pts` })
+              : tr({ en: `${goals.filter((g) => g.met).length} of ${goals.length} goals`, pt: `${goals.filter((g) => g.met).length} de ${goals.length} metas` })
+            : tr({ en: `${r.kept} of ${r.open_days} days`, pt: `${r.kept} de ${r.open_days} dias` })}
         </span>
         <ChevronRight size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
       </span>
-      <Bar share={share(r)} label={tr({ en: "Days recorded in the campaign", pt: "Dias registrados na campanha" })} />
+      {goals
+        ? <Bar share={goalShare(goals)} label={tr({ en: "Campaign goals", pt: "Metas da campanha" })} />
+        : <Bar share={share(r)} label={tr({ en: "Days recorded in the campaign", pt: "Dias registrados na campanha" })} />}
     </Link>
   );
 }
@@ -101,16 +120,20 @@ export default function Journey() {
       {r && (
         <Card labelledBy="journey-progress">
           <h2 id="journey-progress" className="sr-only">{tr({ en: "Campaign progress", pt: "Progresso na campanha" })}</h2>
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <p className="font-ui text-4xl font-semibold tabular-nums leading-none">
-                {tr({ en: `${r.kept} of ${r.open_days}`, pt: `${r.kept} de ${r.open_days}` })}
-              </p>
-              <p className="pt-1 text-sm text-muted-foreground">{tr({ en: "days recorded", pt: "dias registrados" })}</p>
-            </div>
-            <span className="font-ui text-2xl font-semibold tabular-nums text-accent">{Math.round(share(r) * 100)}%</span>
-          </div>
-          <Bar share={share(r)} label={tr({ en: "Days recorded in the campaign", pt: "Dias registrados na campanha" })} />
+          {r.goals?.length ? <GoalsProgress r={r} /> : (
+            <>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <p className="font-ui text-4xl font-semibold tabular-nums leading-none">
+                    {tr({ en: `${r.kept} of ${r.open_days}`, pt: `${r.kept} de ${r.open_days}` })}
+                  </p>
+                  <p className="pt-1 text-sm text-muted-foreground">{tr({ en: "days recorded", pt: "dias registrados" })}</p>
+                </div>
+                <span className="font-ui text-2xl font-semibold tabular-nums text-accent">{Math.round(share(r) * 100)}%</span>
+              </div>
+              <Bar share={share(r)} label={tr({ en: "Days recorded in the campaign", pt: "Dias registrados na campanha" })} />
+            </>
+          )}
           <div className="flex items-baseline justify-between gap-3 border-t border-border pt-3 text-sm">
             <span className="flex items-center gap-2"><Trophy size={16} className="text-accent" aria-hidden="true" />{tr({ en: "Final reward", pt: "Recompensa final" })}</span>
             <RewardAmount r={r} />
