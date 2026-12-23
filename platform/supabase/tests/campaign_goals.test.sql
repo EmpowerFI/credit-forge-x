@@ -20,7 +20,7 @@ select set_config(
   true
 );
 
-select plan(25);
+select plan(26);
 
 create function pg_temp.d1() returns date language sql as $$ select private.sp_today() - 40 $$;
 create function pg_temp.dn(n integer) returns date language sql as $$ select private.sp_today() - 40 + n - 1 $$;
@@ -122,6 +122,10 @@ select is((select progress || '/' || target from private.campaign_goal_status(
 select is((select progress from private.campaign_goal_status(
              '00000000-0000-0000-0000-00000009c001', '00000000-0000-0000-0000-00000009e003', private.sp_today())
             where code = 'goal_4'), 0, 'and once she stopped, her run is back to none');
+
+select is((select pending from private.campaign_goal_status('00000000-0000-0000-0000-00000009c001',
+             '00000000-0000-0000-0000-00000009e006', pg_temp.dn(3)) where code = 'goal_2'),
+          '{open_days,reminder}'::text[], 'what is left of a goal leads her to the next step');
 
 -- Fia, four days into a running campaign: today is not recorded yet and is still hers.
 select is((select progress || '/' || target || ' ' || reachable from private.campaign_goal_status(

@@ -208,11 +208,12 @@ $$;
  * Where she stands on each goal of a campaign, as of p_day: the goal's day,
  * the day she met it (null if not), how far she is (actions done, or the
  * days of her current run) out of its target, and whether she can still meet
- * it -- today, not recorded yet, is still hers.
+ * it -- today, not recorded yet, is still hers. For actions, the ones not
+ * done yet (pending), so the diary can lead her to the next.
  */
 create function private.campaign_goal_status(p_program_id uuid, p_entrepreneur_id uuid, p_day date)
 returns table (code text, title text, kind text, points integer, required boolean, due_on date,
-               met_on date, progress integer, target integer, reachable boolean)
+               met_on date, progress integer, target integer, reachable boolean, pending text[])
 language plpgsql stable security definer set search_path = ''
 as $$
 declare
@@ -234,10 +235,13 @@ begin
     code := r.code; title := r.title; kind := r.kind; points := r.points; required := r.required;
     due_on := v_start + r.due_day - 1;
     met_on := null;
+    pending := null;
     if r.kind = 'actions' then
       select array_agg(private.diary_first_on(p_entrepreneur_id, a)) into v_dates from unnest(r.actions) a;
       target := cardinality(r.actions);
       progress := (select count(*)::integer from unnest(v_dates) d where d is not null and d <= p_day);
+      pending := array(select a from unnest(r.actions) with ordinality t(a, n)
+                        where v_dates[n] is null or v_dates[n] > p_day order by n);
       if progress = target then
         met_on := greatest(v_start, (select max(d) from unnest(v_dates) d));
         if met_on > due_on then
@@ -443,7 +447,8 @@ begin
                select jsonb_agg(jsonb_build_object(
                         'code', s.code, 'title', s.title, 'kind', s.kind, 'points', s.points,
                         'required', s.required, 'due_on', s.due_on, 'met', s.met_on is not null,
-                        'progress', s.progress, 'target', s.target, 'reachable', s.reachable))
+                        'progress', s.progress, 'target', s.target, 'reachable', s.reachable,
+                        'pending', s.pending))
                  from private.campaign_goal_status(v_program, v_me, v_today) s) end)
       from private.campaign_progress(v_program, v_today) c
      where c.entrepreneur_id = v_me
