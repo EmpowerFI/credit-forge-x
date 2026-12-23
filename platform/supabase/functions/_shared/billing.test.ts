@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import {
   asaas, asaasTime, type Checkout, fromAsaasInvoice, fromAsaasInvoiceWebhook, fromAsaasWebhook, invoiceConfig,
-  invoiceDescription, payerDocument, PspError, SIMULATED_PIX, simulatedEvents, simulator, toCents, toReais, tokenMatches,
+  invoiceDescription, NFSE_DEFAULT_SERVICE_NAME, payerDocument, PspError, SIMULATED_PIX, simulatedEvents, simulator, toCents, toReais, tokenMatches,
 } from "./billing.ts";
 
 Deno.test("money crosses as cents, and as reais only at Asaas's door", () => {
@@ -183,10 +183,10 @@ Deno.test("notas: the accountant's settings, all or nothing", () => {
   assertEquals(invoiceConfig(env({})), NFSE);
   assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "2,5" }))?.issPercent, 2.5);
   assertEquals(invoiceConfig(env({ BILLING_NFSE_SERVICE_CODE: "" })), null);
-  assertEquals(invoiceConfig(env({ BILLING_NFSE_SERVICE_NAME: " " })), null);
-  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "" })), null);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_SERVICE_NAME: " " }))?.serviceName, NFSE_DEFAULT_SERVICE_NAME);
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "" }))?.issPercent, 0, "Simples Nacional: the ISS goes in the DAS");
   assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "dois" })), null);
-  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "15" })), null, "ISS is 2% to 5%: 15 is a typo");
+  assertEquals(invoiceConfig(env({ BILLING_NFSE_ISS: "15" })), null, "ISS is at most 5%: 15 is a typo");
   assertEquals(invoiceConfig(env({ BILLING_NFSE_SERVICE_CODE: "", BILLING_NFSE_SERVICE_ID: "123" }))?.serviceId, "123");
 });
 

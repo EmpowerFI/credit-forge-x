@@ -22,9 +22,9 @@
 //
 // Notas fiscais (20270215): one per payment received, asked of Asaas with the
 // payment (POST /invoices), so the year's Pix and each month of Pix
-// Automático alike. The service code, its name and the ISS rate are the
-// accountant's, set as Supabase secrets (invoiceConfig); without them no nota
-// is asked for and the payments wait. The simulator authorizes at once.
+// Automático alike. The service code is the accountant's, set as a Supabase
+// secret (invoiceConfig); without it no nota is asked for and the payments
+// wait. Its name and an ISS rate are optional. The simulator authorizes at once.
 
 export type Plan = "monthly" | "annual";
 export type PspName = "asaas" | "simulator";
@@ -238,12 +238,19 @@ export function fromAsaasWebhook(body: any): NeutralEvent {
  * BILLING_NFSE_SERVICE_CODE (as the city's list gives it), BILLING_NFSE_SERVICE_NAME,
  * BILLING_NFSE_ISS (percent) and, optionally, BILLING_NFSE_NOTE. Incomplete = null.
  */
+/** Item 1.03 of LC 116, the service the accountant chose for the Diário Premium. */
+export const NFSE_DEFAULT_SERVICE_NAME =
+  "Processamento, armazenamento ou hospedagem de dados, textos, imagens, vídeos, páginas eletrônicas, aplicativos e sistemas de informação";
+
 export function invoiceConfig(get: (name: string) => string | undefined): InvoiceConfig | null {
   const serviceId = get("BILLING_NFSE_SERVICE_ID")?.trim() || null;
   const serviceCode = get("BILLING_NFSE_SERVICE_CODE")?.trim() || null;
-  const serviceName = get("BILLING_NFSE_SERVICE_NAME")?.trim() || "";
-  const iss = Number((get("BILLING_NFSE_ISS") ?? "").trim().replace(",", "."));
-  if (!(serviceId || serviceCode) || !serviceName || !(get("BILLING_NFSE_ISS") ?? "").trim() || !Number.isFinite(iss) || iss < 0 || iss > 5) {
+  const serviceName = get("BILLING_NFSE_SERVICE_NAME")?.trim() || NFSE_DEFAULT_SERVICE_NAME;
+  // A Simples Nacional company pays its ISS in the DAS, so the nota needs no
+  // rate unless the accountant asks for one (0 to 5, comma accepted).
+  const issText = (get("BILLING_NFSE_ISS") ?? "").trim();
+  const iss = issText ? Number(issText.replace(",", ".")) : 0;
+  if (!(serviceId || serviceCode) || !Number.isFinite(iss) || iss < 0 || iss > 5) {
     return null;
   }
   return { serviceId, serviceCode, serviceName, issPercent: iss, note: get("BILLING_NFSE_NOTE")?.trim() || "Assinatura do Diário Premium." };

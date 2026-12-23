@@ -22,8 +22,8 @@
 //                              customer, the annual Pix and refunds use the real sandbox.
 //   ASAAS_API_KEY, ASAAS_ENV (sandbox | production; default sandbox), ASAAS_WEBHOOK_TOKEN
 //   BILLING_PAYEE_NAME         the name her bank will show (the Asaas account's: Guessanti).
-//   BILLING_NFSE_SERVICE_ID or BILLING_NFSE_SERVICE_CODE, BILLING_NFSE_SERVICE_NAME, BILLING_NFSE_ISS,
-//   BILLING_NFSE_NOTE (optional)   the accountant's settings for Guessanti IT's notas fiscais
+//   BILLING_NFSE_SERVICE_ID or BILLING_NFSE_SERVICE_CODE; BILLING_NFSE_SERVICE_NAME, BILLING_NFSE_ISS,
+//   BILLING_NFSE_NOTE (all three optional)   the accountant's settings for Guessanti IT's notas fiscais
 //                              (20270215). Missing: no nota is asked of Asaas; payments wait for them.
 //   DIARY_BILLING_SECRET       the reconciliation's shared secret (vault: diary_billing_secret).
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY from the runtime.
