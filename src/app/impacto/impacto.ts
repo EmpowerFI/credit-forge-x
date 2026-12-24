@@ -125,19 +125,43 @@ export interface Onboarding {
 export interface OnTrackGoal {
   code: string;
   title: string | null;
-  kind: "perk" | "partner_benefit" | "completion";
+  /** goal: one of the campaign's own goals (20270216); threshold_days is then its day. */
+  kind: "perk" | "partner_benefit" | "completion" | "goal";
   threshold_days: number;
   on: string;
   past: boolean;
   apt: number;
+  /** Met by its day, of who signed up and of who started (20270218); null for a milestone. */
+  met?: number | null;
+  met_started?: number | null;
+  points?: number | null;
+  required?: boolean | null;
   reward_cents: number | null;
 }
 
-export interface OnTrack {
-  /** The campaign's women with a diary who have not left it. */
-  women: number;
-  goals: OnTrackGoal[];
+/** Who recorded a day in days 1-7, or 24-30, after the campaign (20270218); null until that week is over. */
+export interface Continuity {
+  days: 7 | 30;
+  from: string;
+  to: string;
+  over: boolean;
+  of_started: number | null;
+  of_completed: number | null;
 }
+
+export interface OnTrack {
+  /** The campaign's women with a diary who have not left it: who signed up. */
+  women: number;
+  /** Of them, who recorded at least one day from its first day (20270218). */
+  started?: number;
+  /** Who completed it, once it is over (20270218). */
+  completed?: number | null;
+  goals: OnTrackGoal[];
+  continuity?: Continuity[];
+}
+
+/** A campaign with goals of its own, rather than milestones. */
+export const hasOwnGoals = (t: OnTrack | null | undefined) => !!t && t.goals.some((g) => g.kind === "goal");
 
 export const impacto = {
   campaigns: () => call<Campaign[]>("impact_campaigns"),
