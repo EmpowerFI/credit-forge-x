@@ -4,7 +4,7 @@ import { brl, WEEK_GOAL_PARKED } from "../diary/diary";
 import SponsorLogo from "../diary/SponsorLogo";
 import { tr } from "../i18n";
 import {
-  type BusinessMonth, type Campaign, type OnTrackGoal, cohortSales, ddmm, FUNNEL, FUNNEL_OPEN, type ImpactLive, keyLabel, monthName, onboardingRates,
+  type BusinessMonth, type Campaign, type OnTrackGoal, cohortSales, hasOwnGoals, ddmm, FUNNEL, FUNNEL_OPEN, type ImpactLive, keyLabel, monthName, onboardingRates,
   pct, ratio,
   SEGMENT_KEYS, SEGMENT_TITLE, type Segment,
 } from "./impacto";
@@ -212,6 +212,7 @@ function goalLabel(g: OnTrackGoal): string {
 function OnTrackCard({ data }: { data: ImpactLive }) {
   const t = data.on_track;
   if (!t || t.goals.length === 0) return null;
+  if (hasOwnGoals(t)) return <GoalsCard data={data} />;
   return (
     <Card title={tr({ en: "On track for each reward", pt: "Aptas a cada prêmio" })}
       note={tr({
@@ -230,6 +231,65 @@ function OnTrackCard({ data }: { data: ImpactLive }) {
           text: `${g.apt} ${tr({ en: "of", pt: "de" })} ${t.women} · ${ratio(g.apt, t.women)}`,
         }))}
       />
+    </Card>
+  );
+}
+
+/**
+ * A campaign with its own goals (20270218): each goal met by its day, over who
+ * signed up and who started; completing it; and who went on recording after it.
+ */
+function GoalsCard({ data }: { data: ImpactLive }) {
+  const t = data.on_track!;
+  const started = t.started ?? 0;
+  const of = tr({ en: "of", pt: "de" });
+  return (
+    <Card title={tr({ en: "Challenge goals", pt: "Metas do desafio" })}
+      note={tr({ en: `${t.women} signed up · ${started} started`, pt: `${t.women} inscritas · ${started} iniciantes` })}>
+      <ul className="space-y-3">
+        {t.goals.map((g) => {
+          const met = g.met ?? 0;
+          const still = g.past ? 0 : Math.max(0, g.apt - met);
+          const by = tr({ en: `By ${ddmm(g.on)}`, pt: `Até ${ddmm(g.on)}` });
+          return (
+            <li key={g.code} className="space-y-1 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="font-medium">
+                  {g.kind === "completion"
+                    ? g.past
+                      ? tr({ en: "Completed the challenge", pt: "Concluíram o desafio" })
+                      : tr({ en: "Every required goal so far", pt: "Todas as metas obrigatórias até agora" })
+                    : g.title ?? tr({ en: `Goal by day ${g.threshold_days}`, pt: `Meta até o dia ${g.threshold_days}` })}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {still > 0 ? `${by} · ${tr({ en: `${still} more can still make it`, pt: `mais ${still} ainda podem cumprir` })}` : by}
+                </span>
+              </div>
+              <span className="block h-3 rounded-sm bg-muted" aria-hidden="true">
+                <span className="block h-3 rounded-sm bg-primary"
+                  style={{ width: `${t.women > 0 && met > 0 ? Math.max(2, (met / t.women) * 100) : 0}%` }} />
+              </span>
+              <p className="tabular-nums text-muted-foreground">
+                <span className="text-foreground">{met} {of} {t.women}</span> {tr({ en: "signed up", pt: "inscritas" })} ({ratio(met, t.women)})
+                {" · "}
+                <span className="text-foreground">{g.met_started ?? 0} {of} {started}</span> {tr({ en: "started", pt: "iniciantes" })} ({ratio(g.met_started ?? 0, started)})
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      {t.continuity && t.continuity.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {t.continuity.map((c) => (
+            <Tile key={c.days}
+              label={tr({ en: `Still recording ${c.days} days after`, pt: `Seguem registrando ${c.days} dias depois` })}
+              value={c.over && c.of_started != null ? ratio(c.of_started, started) : "—"}
+              hint={c.over && c.of_started != null
+                ? `${c.of_started} ${of} ${started} ${tr({ en: "started", pt: "iniciantes" })} · ${c.of_completed ?? 0} ${of} ${t.completed ?? 0} ${tr({ en: "completed", pt: "concluintes" })}`
+                : tr({ en: `From ${ddmm(c.to)}`, pt: `A partir de ${ddmm(c.to)}` })} />
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

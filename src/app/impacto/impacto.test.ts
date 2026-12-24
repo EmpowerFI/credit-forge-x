@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../diary/db", () => ({ diaryDb: {} }));
 
-const { newMilestoneCode, onboardingRates, rewardsProblem } = await import("./impacto");
+const { hasOwnGoals, newMilestoneCode, onboardingRates, rewardsProblem } = await import("./impacto");
 
 const ok = { code: "m_1", threshold_days: 7, title: "Kit", how_to_redeem: "Cupom REDE10", redeem_url: "" };
 
@@ -83,5 +83,15 @@ describe("engagement from the WhatsApp onboarding", () => {
   });
   it("still measures the onboarding before the campaign starts", () => {
     expect(onboardingRates({ onboarding }).map((r) => r.key)).toEqual(["finished"]);
+  });
+});
+
+describe("hasOwnGoals", () => {
+  const g = (kind: "goal" | "completion" | "perk") =>
+    ({ code: kind, title: null, kind, threshold_days: 5, on: "2027-01-22", past: false, apt: 0, reward_cents: null });
+  it("tells a campaign with goals of its own from one with milestones", () => {
+    expect(hasOwnGoals({ women: 3, goals: [g("goal"), g("completion")] })).toBe(true);
+    expect(hasOwnGoals({ women: 3, goals: [g("perk"), g("completion")] })).toBe(false);
+    expect(hasOwnGoals(null)).toBe(false);
   });
 });
