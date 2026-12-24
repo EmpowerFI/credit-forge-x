@@ -17,7 +17,7 @@ select set_config(
   true
 );
 
-select plan(12);
+select plan(15);
 
 create function pg_temp.dn(n integer) returns date language sql as $$ select private.sp_today() - 40 + n - 1 $$;
 
@@ -74,6 +74,17 @@ select is((select c ->> 'of_started' from t, jsonb_array_elements(t.j -> 'contin
           'days 24-30 after it are not over yet: no figure');
 select is((select private.campaign_on_track('00000000-0000-0000-0000-0000000a8c01', pg_temp.dn(20)) ->> 'completed'), null,
           'while it runs, no completed figure');
+
+-- The console's payout list (20270219): required goals met, in place of days kept.
+select set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+create temp table due as
+  select p from jsonb_array_elements(public.campaign_rewards_due('00000000-0000-0000-0000-0000000a8c01') -> 'people') p;
+select is((select (p ->> 'goals_met') || '/' || (p ->> 'goals_total') from due where p ->> 'email' = 's-ana@test.dev'), '2/2',
+          'the payout list: Ana met both goals');
+select is((select (p ->> 'goals_met') || '/' || (p ->> 'goals_total') from due where p ->> 'email' = 's-cris@test.dev'), '1/2',
+          'Cris met one');
+select is((select p ->> 'goals_total' from due where p ->> 'email' = 's-dani@test.dev'), null,
+          'who never signed up has no goals figure');
 
 select * from finish();
 rollback;
