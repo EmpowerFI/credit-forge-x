@@ -7,9 +7,11 @@ import { Card, CardTitle } from "./ui";
 // local Piper voice (pt_BR-faber); each one's captions and transcript come from
 // its project's lines.json.
 
-export default function TutorialVideo({ src, title, transcript }: {
+export default function TutorialVideo({ src, title, transcript, burnedCaptions }: {
   /** Path without extension: `${src}.mp4`, `.jpg` (poster) and `.pt.vtt` sit side by side. */
   src: string;
+  /** The captions are drawn in the video itself, so there is no .vtt track to add. */
+  burnedCaptions?: boolean;
   title: { en: string; pt: string };
   transcript: string[];
 }) {
@@ -21,7 +23,7 @@ export default function TutorialVideo({ src, title, transcript }: {
         poster={`${src}.jpg`} width={1080} height={1080}
         aria-label={tr({ en: `Video: ${title.en}`, pt: `Vídeo: ${title.pt}` })}>
         <source src={`${src}.mp4`} type="video/mp4" />
-        <track kind="captions" src={`${src}.pt.vtt`} srcLang="pt" label="Português" default />
+        {!burnedCaptions && <track kind="captions" src={`${src}.pt.vtt`} srcLang="pt" label="Português" default />}
       </video>
       <details className="text-sm">
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

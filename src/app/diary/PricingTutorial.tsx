@@ -4,7 +4,8 @@ import TutorialVideo from "./TutorialVideo";
 // the same local voice as the Meu MEI one, on how to fill in each step of the
 // pricing assistant, with Bia's bolo de pote as the example. Made in
 // ../precos-tutorial-video (Remotion); the captions and this transcript come
-// from its lines.json.
+// from its lines.json. The captions are burned into the video (24/12/2026), so
+// they show wherever the file plays.
 
 const SRC = "/app/diario-tutoriais/precos-tutorial";
 
@@ -34,7 +35,7 @@ export const TRANSCRIPT = [
 /** On top of the Preços list, above "Calcular um preço". */
 export default function PricingTutorial() {
   return (
-    <TutorialVideo src={SRC} transcript={TRANSCRIPT}
+    <TutorialVideo src={SRC} transcript={TRANSCRIPT} burnedCaptions
       title={{ en: "How to fill in the pricing assistant", pt: "Como preencher o assistente de preços" }} />
   );
 }
