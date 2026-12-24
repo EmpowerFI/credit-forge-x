@@ -189,9 +189,9 @@ function PriceList({ prices, businessId, onOpen }: { prices: SavedPrice[]; busin
   );
 }
 
-function Field({ label, value, onChange, money, inputMode = "decimal", autoFocus, suffix }: {
+function Field({ label, value, onChange, money, inputMode = "decimal", autoFocus, suffix, placeholder }: {
   label: string; value: string; onChange: (v: string) => void; money?: boolean;
-  inputMode?: "decimal" | "text" | "numeric"; autoFocus?: boolean; suffix?: string;
+  inputMode?: "decimal" | "text" | "numeric"; autoFocus?: boolean; suffix?: string; placeholder?: string;
 }) {
   const id = useId();
   const bad = money && value.trim() !== "" && parseReais(value) === null;
@@ -200,7 +200,7 @@ function Field({ label, value, onChange, money, inputMode = "decimal", autoFocus
       <Label htmlFor={id}>{label}</Label>
       <div className="flex items-center gap-2">
         {money && <span className="text-sm text-muted-foreground" aria-hidden="true">R$</span>}
-        <Input id={id} inputMode={inputMode} autoComplete="off" autoFocus={autoFocus} placeholder={money ? "0,00" : undefined}
+        <Input id={id} inputMode={inputMode} autoComplete="off" autoFocus={autoFocus} placeholder={money ? "0,00" : placeholder}
           className="h-12 font-ui tabular-nums" value={value} aria-invalid={bad || undefined} onChange={(e) => onChange(e.target.value)} />
         {suffix && <span className="text-sm text-muted-foreground">{suffix}</span>}
       </div>
@@ -261,7 +261,8 @@ function Assistant({ c, businessId, draft: d, step, onChange, onStep, onClose }:
           <Field label={tr({ en: "Name", pt: "Nome" })} value={d.name} onChange={(v) => set({ name: v.slice(0, 80) })} inputMode="text" autoFocus />
           <Choice label={tr({ en: "It is", pt: "É um" })} value={d.kind} onChange={(v) => set({ kind: v })}
             options={[{ value: "product", label: tr({ en: "Product", pt: "Produto" }) }, { value: "service", label: tr({ en: "Service", pt: "Serviço" }) }]} />
-          <Field label={tr({ en: "Sold by (optional)", pt: "Vendido por (opcional)" })} value={d.unit} inputMode="text"
+          <Field label={tr({ en: "Unit of sale (optional)", pt: "Unidade de venda (opcional)" })} value={d.unit} inputMode="text"
+            placeholder={tr({ en: "kg, dozen, hour…", pt: "kg, dúzia, hora…" })}
             onChange={(v) => set({ unit: v.slice(0, 30) })} />
         </Card>
       )}
