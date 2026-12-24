@@ -74,12 +74,11 @@ describe("Meu MEI", () => {
     expect(screen.queryByText(/up to 20%|até 20%/)).toBeNull();
   });
 
-  it("shows the tutorial video, with captions and its transcript, to a MEI only", async () => {
+  it("shows the tutorial video, captions burned in, with its transcript, to a MEI only", async () => {
     const { container } = show(<MeiSection />, { ...base, fiscal, sales_cents: 100000, level: "ok" });
     expect(await screen.findByText(/What the MEI reports are for|Para que servem os relatórios do MEI/)).toBeTruthy();
-    const track = container.querySelector("video track");
-    expect(track?.getAttribute("kind")).toBe("captions");
-    expect(track?.hasAttribute("default")).toBe(true);
+    expect(container.querySelector("video source")?.getAttribute("src")).toBe("/app/diario-tutoriais/meu-mei-tutorial.mp4");
+    expect(container.querySelector("video track")).toBeNull();
     expect(screen.getByText(/A EmpowerFI nunca envia nada ao governo/)).toBeTruthy();
   });
 

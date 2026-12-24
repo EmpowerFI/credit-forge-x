@@ -30,7 +30,7 @@ export const TRANSCRIPT = [
 /** On top of Resumo, the player in view: the founder wants every MEI to find it (21/12/2026). */
 export default function MeiTutorial() {
   return (
-    <TutorialVideo src={SRC} transcript={TRANSCRIPT}
+    <TutorialVideo src={SRC} transcript={TRANSCRIPT} burnedCaptions
       title={{ en: "What the MEI reports are for", pt: "Para que servem os relatórios do MEI" }} />
   );
 }
