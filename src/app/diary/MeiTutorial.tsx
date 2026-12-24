@@ -1,6 +1,4 @@
-import { tr } from "../i18n";
-import { useId } from "react";
-import { Card, CardTitle } from "./ui";
+import TutorialVideo from "./TutorialVideo";
 
 // The Meu MEI tutorial (founder, 17/12/2026): a ~2 min motion video, narrated
 // in Portuguese by a local synthetic voice (Piper, pt_BR-faber), on what the
@@ -31,24 +29,8 @@ export const TRANSCRIPT = [
 
 /** On top of Resumo, the player in view: the founder wants every MEI to find it (21/12/2026). */
 export default function MeiTutorial() {
-  const id = useId();
   return (
-    <Card labelledBy={`${id}-t`}>
-      <CardTitle id={`${id}-t`}>{tr({ en: "What the MEI reports are for", pt: "Para que servem os relatórios do MEI" })}</CardTitle>
-      <video className="aspect-square w-full rounded-lg border border-border bg-secondary" controls playsInline preload="none"
-        poster={`${SRC}.jpg`} width={1080} height={1080}
-        aria-label={tr({ en: "Video: what the MEI reports are for", pt: "Vídeo: para que servem os relatórios do MEI" })}>
-        <source src={`${SRC}.mp4`} type="video/mp4" />
-        <track kind="captions" src={`${SRC}.pt.vtt`} srcLang="pt" label="Português" default />
-      </video>
-      <details className="text-sm">
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {tr({ en: "Read the transcript (Portuguese)", pt: "Ler o texto do vídeo" })}
-        </summary>
-        <div className="space-y-2 pt-1">
-          {TRANSCRIPT.map((t) => <p key={t}>{t}</p>)}
-        </div>
-      </details>
-    </Card>
+    <TutorialVideo src={SRC} transcript={TRANSCRIPT}
+      title={{ en: "What the MEI reports are for", pt: "Para que servem os relatórios do MEI" }} />
   );
 }

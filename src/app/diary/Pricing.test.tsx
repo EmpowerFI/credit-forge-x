@@ -86,4 +86,12 @@ describe("Preços", () => {
     expect(screen.queryByRole("button", { name: /Search prices|Pesquisar preços/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Your business|O seu negócio/ }).getAttribute("href")).toBe("/app/diario/perfil/negocio");
   });
+
+  it("shows the tutorial video, with captions, above the list and not inside the assistant", async () => {
+    const { container } = show();
+    await screen.findByRole("button", { name: /Work out a price|Calcular um preço/ });
+    expect(container.querySelector("video track")?.getAttribute("src")).toBe("/app/diario-tutoriais/precos-tutorial.pt.vtt");
+    fireEvent.click(screen.getByRole("button", { name: /Work out a price|Calcular um preço/ }));
+    expect(container.querySelector("video")).toBeNull();
+  });
 });

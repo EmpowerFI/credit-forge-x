@@ -9,6 +9,7 @@ import { tr } from "../i18n";
 import { useBusiness } from "./businessState";
 import { brl, diaryErrorText, parseReais } from "./diary";
 import { type MarketRange, type PriceKind, type PricingContext, priceOf, pricingApi, type SavedPrice } from "./pricing";
+import PricingTutorial from "./PricingTutorial";
 import { Card, CardTitle, Money, MoreLink } from "./ui";
 
 // Meu MEI > Preços (Diário Premium, 20270215100000): the prices she saved, and
@@ -158,6 +159,7 @@ function PriceList({ prices, businessId, onOpen }: { prices: SavedPrice[]; busin
   });
   return (
     <div className="space-y-4">
+      <PricingTutorial />
       <BigButton icon={Calculator} onClick={() => onOpen(blank())}>{tr({ en: "Work out a price", pt: "Calcular um preço" })}</BigButton>
       <Card labelledBy="prices-title">
         <CardTitle id="prices-title">{tr({ en: "My prices", pt: "Meus preços" })}</CardTitle>
