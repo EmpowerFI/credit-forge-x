@@ -34,6 +34,90 @@ export function reminderNotification(kind: ReminderKind, reminderId: string): No
   };
 }
 
+/** The MEI's DAS and DASN notices (20270210). */
+export type MeiAlertKind = "das_soon" | "das_due" | "dasn_soon" | "dasn_due";
+
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+  "novembro", "dezembro"];
+
+/**
+ * A DAS or DASN notice. Like the reminder it carries no amount and no name:
+ * only the month it is about and the due date, which are the same for every
+ * MEI. A tap opens Meu MEI, where the value and the official link are.
+ */
+export function meiAlertNotification(
+  kind: MeiAlertKind, alertId: string, year: number, month: number | null, dueOn: string,
+): Notification {
+  const url = `/app/diario/perfil/mei?aviso=${encodeURIComponent(alertId)}`;
+  const [, mm, dd] = dueOn.split("-");
+  const due = `${dd}/${mm}`;
+  const of = month ? `de ${MONTHS[month - 1]}` : "";
+  switch (kind) {
+    case "das_soon":
+      return {
+        title: `O DAS ${of} vence dia ${due}`,
+        body: "Gere a guia no PGMEI e pague em dia. O valor e o link estão no Meu MEI.",
+        url, tag: "diario-mei-das",
+      };
+    case "das_due":
+      return {
+        title: `Hoje vence o DAS ${of}`,
+        body: "Se já pagou, marque no Meu MEI e este aviso não volta.",
+        url, tag: "diario-mei-das",
+      };
+    case "dasn_soon":
+      return {
+        title: `A DASN-SIMEI de ${year} vence em 31/05`,
+        body: "O diário prepara os números. Confira e envie no gov.br.",
+        url, tag: "diario-mei-dasn",
+      };
+    case "dasn_due":
+      return {
+        title: `Faltam poucos dias para a DASN-SIMEI de ${year}`,
+        body: "O prazo acaba em 31/05. Se já enviou, marque no Meu MEI.",
+        url, tag: "diario-mei-dasn",
+      };
+  }
+}
+
+/** A notice about a due date is no use after it: kept by the push service for up to a day. */
+export const MEI_ALERT_TTL_SECONDS = 24 * 60 * 60;
+
+/** The Premium notices (20270213). */
+export type PremiumAlertKind =
+  | "trial_soon" | "trial_last" | "comp_soon" | "comp_last" | "annual_soon" | "annual_last" | "charge_failed";
+
+/**
+ * A notice about her Premium. No price and no name, like every notification:
+ * only the day her period ends. A tap opens the Premium page, where she
+ * subscribes or renews with a Pix.
+ */
+export function premiumAlertNotification(kind: PremiumAlertKind, alertId: string, endsOn: string): Notification {
+  const url = `/app/diario/premium?aviso=${encodeURIComponent(alertId)}`;
+  const [, mm, dd] = endsOn.split("-");
+  const day = `${dd}/${mm}`;
+  const tag = "diario-premium";
+  switch (kind) {
+    case "trial_soon":
+      return { title: `Seu Premium grátis vai até ${day}`, body: "Assine para continuar com o Meu MEI completo.", url, tag };
+    case "trial_last":
+      return { title: "Hoje é o último dia do Premium grátis", body: "Assine com um Pix para não parar amanhã.", url, tag };
+    case "comp_soon":
+      return { title: `Seu Premium de presente vai até ${day}`, body: "Assine para continuar com o Meu MEI completo.", url, tag };
+    case "comp_last":
+      return { title: "Hoje é o último dia do seu Premium de presente", body: "Assine com um Pix para não parar amanhã.", url, tag };
+    case "annual_soon":
+      return { title: `Seu Premium anual vai até ${day}`, body: "Renove com um Pix. Você não perde nenhum dia.", url, tag };
+    case "annual_last":
+      return { title: "Hoje é o último dia do seu Premium anual", body: "Renove com um Pix para não parar amanhã.", url, tag };
+    case "charge_failed":
+      return { title: "O Pix do Premium não passou", body: "Deixe o valor na conta: o banco tenta de novo nos próximos dias.", url, tag };
+  }
+}
+
+/** A notice about today is no use tomorrow. */
+export const PREMIUM_ALERT_TTL_SECONDS = 24 * 60 * 60;
+
 export function testNotification(): Notification {
   return {
     title: "Notificações ativadas ✅",

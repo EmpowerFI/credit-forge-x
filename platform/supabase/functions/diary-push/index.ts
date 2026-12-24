@@ -12,6 +12,12 @@
 //                             her devices, and records what every push service
 //                             answered (diary_push_finished). A failed push is
 //                             not retried: one reminder a day, at most.
+//                             Then the MEI's DAS and DASN notices
+//                             (diary_mei_alert_claim, 20270210): five days
+//                             before and on the due day, 1 and 25 May.
+//                             Then the Premium notices (diary_premium_alert_claim,
+//                             20270213): the trial, a comp or the paid year
+//                             ending, and a monthly Pix that failed.
 //   POST + her session,       one test notification to her own devices, so she
 //     { "action": "test" }    can see it work. A few per hour.
 //
@@ -29,8 +35,9 @@
 import { createClient } from "@supabase/supabase-js";
 import * as webpush from "@negrel/webpush";
 import {
-  decodeVapidKeys, isPushService, type Notification, outcomeOf, type PushOutcome, REMINDER_TTL_SECONDS,
-  reminderNotification, type ReminderKind, TEST_TTL_SECONDS, testNotification,
+  decodeVapidKeys, isPushService, MEI_ALERT_TTL_SECONDS, type MeiAlertKind, meiAlertNotification, type Notification,
+  outcomeOf, PREMIUM_ALERT_TTL_SECONDS, type PremiumAlertKind, premiumAlertNotification, type PushOutcome,
+  REMINDER_TTL_SECONDS, reminderNotification, type ReminderKind, TEST_TTL_SECONDS, testNotification,
 } from "../_shared/push.ts";
 
 const CORS = {
@@ -136,8 +143,62 @@ async function sendDue(): Promise<Response> {
       if (finishError) console.error("diary-push: finished failed", finishError.message);
     });
   }
-  console.log(`diary-push: ${reminders} reminders, ${tally.accepted} accepted, ${tally.failed} failed, ${tally.gone} gone`);
-  return json({ reminders, ...tally });
+  const notices = await sendMeiAlerts(tally);
+  const premium = await sendPremiumAlerts(tally);
+  console.log(
+    `diary-push: ${reminders} reminders, ${notices} MEI notices, ${premium} Premium notices, ${tally.accepted} accepted, ${tally.failed} failed, ${tally.gone} gone`,
+  );
+  return json({ reminders, notices, premium, ...tally });
+}
+
+/** The DAS and DASN notices: their own claim and table, apart from the daily reminder sponsors count. */
+async function sendMeiAlerts(tally: Record<PushOutcome, number>): Promise<number> {
+  let notices = 0;
+  for (let round = 0; round < 4; round++) {
+    const { data, error } = await db.rpc("diary_mei_alert_claim", { p_limit: 200 });
+    if (error) {
+      // The daily reminders already went: a MEI claim failing must not undo them.
+      console.error("diary-push: MEI claim failed", error.message);
+      break;
+    }
+    const due = (data ?? []) as {
+      alert_id: string; kind: MeiAlertKind; year: number; month: number | null; due_on: string; subscriptions: Subscription[];
+    }[];
+    if (due.length === 0) break;
+    notices += due.length;
+    await inBatches(due, 20, async (a) => {
+      const n = meiAlertNotification(a.kind, a.alert_id, a.year, a.month, a.due_on);
+      const results = await Promise.all(a.subscriptions.map((s) => push(s, n, MEI_ALERT_TTL_SECONDS)));
+      results.forEach((x) => tally[x.status]++);
+      const { error: finishError } = await db.rpc("diary_mei_alert_finished", { p_alert_id: a.alert_id, p_results: results });
+      if (finishError) console.error("diary-push: MEI finished failed", finishError.message);
+    });
+  }
+  return notices;
+}
+
+/** The Premium notices: their own claim and table, like the MEI's. */
+async function sendPremiumAlerts(tally: Record<PushOutcome, number>): Promise<number> {
+  let notices = 0;
+  for (let round = 0; round < 4; round++) {
+    const { data, error } = await db.rpc("diary_premium_alert_claim", { p_limit: 200 });
+    if (error) {
+      // What went before already went: a Premium claim failing must not undo it.
+      console.error("diary-push: Premium claim failed", error.message);
+      break;
+    }
+    const due = (data ?? []) as { alert_id: string; kind: PremiumAlertKind; ends_on: string; subscriptions: Subscription[] }[];
+    if (due.length === 0) break;
+    notices += due.length;
+    await inBatches(due, 20, async (a) => {
+      const n = premiumAlertNotification(a.kind, a.alert_id, a.ends_on);
+      const results = await Promise.all(a.subscriptions.map((s) => push(s, n, PREMIUM_ALERT_TTL_SECONDS)));
+      results.forEach((x) => tally[x.status]++);
+      const { error: finishError } = await db.rpc("diary_premium_alert_finished", { p_alert_id: a.alert_id, p_results: results });
+      if (finishError) console.error("diary-push: Premium finished failed", finishError.message);
+    });
+  }
+  return notices;
 }
 
 // Per instance, which is enough to stop a stuck button from hammering her phone.
