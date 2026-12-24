@@ -512,5 +512,8 @@ verify_jwt = true
 [functions.diary-reading]
 verify_jwt = true
 
+[functions.price-research]
+verify_jwt = true
+
 [functions.statement-pdf]
 verify_jwt = true

@@ -15,6 +15,7 @@ import { brl, diary, diaryErrorText, type DiaryMei, type MeiFiscalInput } from "
 import MeiDas, { MeiAlertsToggle } from "./MeiDas";
 import MeiReports from "./MeiReports";
 import MeiTutorial from "./MeiTutorial";
+import Pricing from "./Pricing";
 import { Bar, Card, CardTitle } from "./ui";
 
 // Meu MEI (20270208, PLAN_PREMIUM.md phase 3a): her business's CNPJ data and
@@ -75,19 +76,7 @@ export default function MeiSection() {
         </Card>
       ) : mei.data ? (
         mei.data.fiscal?.is_mei === true ? <MeiTabs key={current.id} m={mei.data} businessId={current.id} /> : (
-          <>
-            {mei.data.fiscal && (
-              <Card>
-                <p className="text-sm text-muted-foreground">
-                  {tr({
-                    en: "The diary tracks the limit only for a MEI. For other company types, talk to your accountant.",
-                    pt: "O controle de limite do diário é para MEI. Para outros enquadramentos, fale com seu contador.",
-                  })}
-                </p>
-              </Card>
-            )}
-            <FiscalForm key={`${current.id}-${mei.data.fiscal?.updated_at ?? "new"}`} businessId={current.id} m={mei.data} />
-          </>
+          <OtherTabs key={current.id} m={mei.data} businessId={current.id} />
         )
       ) : null}
     </div>
@@ -97,32 +86,74 @@ export default function MeiSection() {
 const TABS = [
   { value: "resumo", label: { en: "Overview", pt: "Resumo" } },
   { value: "declaracoes", label: { en: "Declarations", pt: "Declarações" } },
+  { value: "precos", label: { en: "Prices", pt: "Preços" } },
   { value: "cadastro", label: { en: "Details", pt: "Cadastro" } },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
+/** Not a MEI: the details come first (that is where a new business says what it is), then prices. */
+const OTHER_TABS = [TABS[3], TABS[2]] as const;
 
-/**
- * A MEI's page in three tabs, so each screen holds one job: the video and what to
- * watch and pay now (Resumo), the papers to make (Declarações), and the CNPJ and
- * notices (Cadastro). The tab lives in the URL (?aba=), so back works.
- */
-function MeiTabs({ m, businessId }: { m: DiaryMei; businessId: string }) {
+/** The tab in the URL (?aba=), so back works; the first of `tabs` is the default. */
+function useTab(tabs: readonly { value: Tab }[]) {
   const [params, setParams] = useSearchParams();
   const asked = params.get("aba");
-  const tab: Tab = TABS.some((t) => t.value === asked) ? (asked as Tab) : "resumo";
+  const first = tabs[0].value;
+  const tab: Tab = tabs.some((t) => t.value === asked) ? (asked as Tab) : first;
   const go = (t: string, dasn?: number) => {
     const next = new URLSearchParams(params);
-    if (t === "resumo") next.delete("aba"); else next.set("aba", t);
+    if (t === first) next.delete("aba"); else next.set("aba", t);
     if (dasn) next.set("dasn", String(dasn)); else next.delete("dasn");
     setParams(next, { replace: true });
   };
+  return [tab, go] as const;
+}
+
+function TabBar({ tabs }: { tabs: readonly { value: Tab; label: { en: string; pt: string } }[] }) {
+  return (
+    <TabsList className={`grid h-12 w-full rounded-xl bg-secondary p-1 ${tabs.length === 4 ? "grid-cols-4" : "grid-cols-2"}`}>
+      {tabs.map((t) => (
+        <TabsTrigger key={t.value} value={t.value} className="h-10 rounded-lg px-1 text-xs font-semibold sm:text-sm">{tr(t.label)}</TabsTrigger>
+      ))}
+    </TabsList>
+  );
+}
+
+/** Not a MEI: no limit or DAS to follow, but prices and the details still apply. */
+function OtherTabs({ m, businessId }: { m: DiaryMei; businessId: string }) {
+  const [tab, go] = useTab(OTHER_TABS);
   return (
     <Tabs value={tab} onValueChange={(t) => go(t)} className="space-y-4">
-      <TabsList className="grid h-12 w-full grid-cols-3 rounded-xl bg-secondary p-1">
-        {TABS.map((t) => (
-          <TabsTrigger key={t.value} value={t.value} className="h-10 rounded-lg text-sm font-semibold">{tr(t.label)}</TabsTrigger>
-        ))}
-      </TabsList>
+      <TabBar tabs={OTHER_TABS} />
+      <TabsContent value="cadastro" className="mt-0 space-y-4">
+        {m.fiscal && (
+          <Card>
+            <p className="text-sm text-muted-foreground">
+              {tr({
+                en: "The diary tracks the limit only for a MEI. For other company types, talk to your accountant.",
+                pt: "O controle de limite do diário é para MEI. Para outros enquadramentos, fale com seu contador.",
+              })}
+            </p>
+          </Card>
+        )}
+        <FiscalForm key={`${businessId}-${m.fiscal?.updated_at ?? "new"}`} businessId={businessId} m={m} />
+      </TabsContent>
+      <TabsContent value="precos" className="mt-0 space-y-4">
+        <Pricing />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/**
+ * A MEI's page in four tabs, so each screen holds one job: the video and what to
+ * watch and pay now (Resumo), the papers to make (Declarações), her prices
+ * (Preços), and the CNPJ and notices (Cadastro). The tab lives in the URL (?aba=), so back works.
+ */
+function MeiTabs({ m, businessId }: { m: DiaryMei; businessId: string }) {
+  const [tab, go] = useTab(TABS);
+  return (
+    <Tabs value={tab} onValueChange={(t) => go(t)} className="space-y-4">
+      <TabBar tabs={TABS} />
       <TabsContent value="resumo" className="mt-0 space-y-4">
         <MeiTutorial />
         <LimitCard m={m} />
@@ -130,6 +161,9 @@ function MeiTabs({ m, businessId }: { m: DiaryMei; businessId: string }) {
       </TabsContent>
       <TabsContent value="declaracoes" className="mt-0 space-y-4">
         <MeiReports m={m} />
+      </TabsContent>
+      <TabsContent value="precos" className="mt-0 space-y-4">
+        <Pricing />
       </TabsContent>
       <TabsContent value="cadastro" className="mt-0 space-y-4">
         <FiscalForm key={`${businessId}-${m.fiscal?.updated_at ?? "new"}`} businessId={businessId} m={m} />
